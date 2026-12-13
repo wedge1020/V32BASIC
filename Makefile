@@ -1,5 +1,16 @@
 # v32basic -- a QBasic-style BASIC to C translator for v32cc (Vircon32)
-VERSION = 20261213-dev
+# The version: the V32BASIC_VERSION line of inc/v32basic.h is the single source. `make version`
+# prints it and stamps it where it is repeated (the man page's .TH line, the README's Version
+# line); `make version VERSION=YYYYMMDD-status` (or V=...) first rewrites it in the header.
+# MANDATE is the man page's date (default: today). No `sed -i` (BSD sed differs).
+VERSION := $(shell sed -n 's/^\#define[[:space:]]*V32BASIC_VERSION[[:space:]]*"\(.*\)".*/\1/p' inc/v32basic.h | head -n 1)
+ifeq ($(origin V),command line)
+  VERSION := $(V)
+endif
+MANDATE ?= $(shell LC_ALL=C date '+%B %-d, %Y')
+# the date part (YYYYMMDD) of the version names the project archive
+ARCHDATE = $(shell echo '$(VERSION)' | cut -c1-8)
+ARCHIVE = ../v32basic-project-$(ARCHDATE).zip
 CC ?= cc
 CFLAGS ?= -O2 -g -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare -std=gnu99
 PREFIX ?= /usr/local
@@ -22,7 +33,21 @@ check: bin/v32basic
 	sh tests/run.sh
 
 version:
-	@echo $(VERSION)
+	@v='$(VERSION)'; \
+	if [ -z "$$v" ]; then echo "make version: no V32BASIC_VERSION in inc/v32basic.h" >&2; exit 1; fi; \
+	case "$$v" in *[!A-Za-z0-9._+-]*) echo "make version: '$$v' is not a valid version (letters, digits and . _ + - only)" >&2; exit 1 ;; esac
+	@sed 's/^\(#define[[:space:]]*V32BASIC_VERSION[[:space:]]*\)"[^"]*"/\1"$(VERSION)"/' inc/v32basic.h > inc/v32basic.h.tmp && \
+	    if cmp -s inc/v32basic.h inc/v32basic.h.tmp; then rm -f inc/v32basic.h.tmp; else mv inc/v32basic.h.tmp inc/v32basic.h; echo "stamped inc/v32basic.h"; fi
+	@for f in man/man1/v32basic.1; do \
+	    sed 's/^\(\.TH [^ ]* [^ ]*\) "[^"]*" "V32BASIC [^"]*"/\1 "$(MANDATE)" "V32BASIC $(VERSION)"/' "$$f" > "$$f.tmp" || exit 1; \
+	    if cmp -s "$$f" "$$f.tmp"; then rm -f "$$f.tmp"; else mv "$$f.tmp" "$$f"; echo "stamped $$f"; fi; \
+	done
+	@sed 's/^Version: `[^`]*`/Version: `$(VERSION)`/' README.md > README.md.tmp && \
+	    if cmp -s README.md README.md.tmp; then rm -f README.md.tmp; else mv README.md.tmp README.md; echo "stamped README.md"; fi
+	@echo "V32BASIC $(VERSION)"
+	@grep -H '^#define[[:space:]]*V32BASIC_VERSION' inc/v32basic.h
+	@grep -H '^\.TH' man/man1/v32basic.1
+	@grep -H '^Version:' README.md
 
 install: bin/v32basic
 	install -d $(DESTDIR)$(PREFIX)/bin $(DESTDIR)$(PREFIX)/lib/v32basic $(DESTDIR)$(PREFIX)/share/man/man1
@@ -33,4 +58,11 @@ install: bin/v32basic
 clean:
 	rm -rf build bin tests/out
 
-.PHONY: all check version install clean
+# archive: a zip of the project beside it, named by the version's date (../v32basic-project-YYYYMMDD.zip)
+archive: clean
+	@rm -f $(ARCHIVE)
+	@zip -qr $(ARCHIVE) . -x '.git' '.git/*' 'build/*' 'bin/*' 'tests/out/*' '*.zip' '*.patch' '*.vbin' \
+	    '*.o' '*~' '.*.sw[op]' '*.DS_Store' '*.tmp'
+	@echo "wrote $(ARCHIVE)"
+
+.PHONY: all check version install clean archive

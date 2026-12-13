@@ -1,7 +1,7 @@
-# v32basic: usage and dialect
+# V32BASIC: usage and dialect
 
-v32basic reads a QBasic-style program and writes C99 for `v32cc --hosted`. This page lists the
-command line, what the language supports, the Vircon32 extensions, and how v32basic differs
+V32BASIC reads a QBasic-style program and writes C99 for `v32cc --hosted`. This page lists the
+command line, what the language supports, the Vircon32 extensions, and how V32BASIC differs
 from QBasic 1.1.
 
 ## Command line
@@ -27,7 +27,7 @@ v32basic [options] PROGRAM.bas [-o OUT]
 | `-Werror` | warnings are errors |
 
 The run time is found through `$V32BASIC_LIB`, then `../lib/v32basic` next to the binary. The C
-that v32basic writes includes `basrt.h` first and `basrt.c` last, so building it by hand is one
+that V32BASIC writes includes `basrt.h` first and `basrt.c` last, so building it by hand is one
 v32cc call:
 
 ```sh
@@ -52,7 +52,7 @@ Errors and warnings are `FILE:LINE: error: ...`, and nothing is written when the
 
 ## Types
 
-| suffix | `AS` | v32basic | QBasic |
+| suffix | `AS` | V32BASIC | QBasic |
 |---|---|---|---|
 | `%` | `INTEGER` | 32-bit int | 16-bit |
 | `&` | `LONG` | 32-bit int | 32-bit |
@@ -107,6 +107,8 @@ procedures, with labels local to each procedure.
 | text | `PRINT` with `;`, `,` (14-column zones), `TAB(n)`, `SPC(n)`; `CLS`; `LOCATE row, col`; `COLOR fg[, bg]` |
 | input | `INPUT ["prompt";|,] v1, v2$ ...` (`?Redo from start` on a bad entry), `LINE INPUT ["prompt";] v$` |
 | graphics | `SCREEN n`, `PSET (x, y)[, c]`, `PRESET`, `LINE [(x1, y1)]-(x2, y2)[, c][, B|BF]`, `CIRCLE (x, y), r[, c]` |
+| memory | `POKE address, value` (see "Memory and assembly") |
+| assembly | `ASM "instruction" [, "instruction"...]` (see "Memory and assembly") |
 | other | `RANDOMIZE [seed]`, `SLEEP [seconds]`, `BEEP`, `END`, `STOP`, `SYSTEM`; `WIDTH` and `KEY` are accepted and ignored |
 | extension | `VSYNC`: draw the screen and wait for the next frame (1/60 s) |
 
@@ -116,6 +118,7 @@ Numbers: `ABS INT FIX SGN SQR SIN COS TAN ATN EXP LOG RND [(n)] TIMER CINT CLNG 
 Strings: `LEN ASC VAL INSTR([start,] a$, b$) LEFT$ RIGHT$ MID$(s$, start[, n]) CHR$ STR$ UCASE$
 LCASE$ LTRIM$ RTRIM$ SPACE$ STRING$(n, code|s$) HEX$ OCT$`.
 Screen and keys: `INKEY$ CSRLIN POS(0)`.
+Memory: `PEEK(address) VARPTR(variable) SADD(string$)`.
 
 Extensions for the console:
 
@@ -165,6 +168,38 @@ loops do not leak. A statement whose temporaries do not fit stops with "Out of s
 raise `--tmp-words`. A string `FUNCTION` hands its value back in the caller's part of the scratch
 area.
 
+## Memory and assembly
+
+The console addresses memory in 32-bit words, so these work on words, not QBasic's bytes:
+
+| | |
+|---|---|
+| `PEEK(address)` | the word at `address` |
+| `POKE address, value` | writes one word |
+| `VARPTR(v)` | the address of a variable, an array element (`a(3)`) or a field (`p.x`) |
+| `SADD(s$)` | the address of a string's characters, one per word; it changes when the string is given a longer value |
+
+The memory map: RAM from 0 to `&H3FFFFF`, the BIOS from `&H10000000`, the cartridge's program ROM
+from `&H20000000`, the memory card from `&H30000000`. There is no `DEF SEG`. `POKE` into memory that
+v32cc's heap or stack uses breaks the program; `VARPTR` and `SADD` give addresses that are safe to
+use.
+
+`ASM` writes one v32cc `asm { }` block: each quoted string is one instruction for v32as. Inside an
+instruction, `{name}` is a numeric variable (INTEGER, LONG or SINGLE, with its suffix: `{n%}`), and
+`{&name}` is the address of a variable or the label of a `SUB` or `FUNCTION`. Inside a `FUNCTION`,
+`{FunctionName}` is its result. Strings, arrays, records, constants and by-reference parameters
+cannot be named (copy them to a local variable first; `BYVAL` parameters can). Registers can be
+used freely within one `ASM` statement but do not keep their values from one `ASM` to the next.
+
+```basic
+n% = 37
+ASM "mov R0, {n%}", "iadd R0, 5", "mov {m%}, R0"       ' m% = 42
+ASM "in R0, GPU_RemainingPixels", "mov {room&}, R0"    ' read an I/O port
+```
+
+I/O ports are reached this way (`in`/`out` take the port's name), since the console's port number
+is part of the instruction; QBasic's `INP` and `OUT` are not provided.
+
 ## Run-time errors
 
 Subscript out of range, Division by zero, Illegal function call, Out of DATA, RETURN without
@@ -189,6 +224,6 @@ and v32prof map addresses to `prog.bas:LINE`.
 - Not supported yet: `PRINT USING`, `OPEN`/`CLOSE`/`PRINT #`/`INPUT #` and the other file
   statements, `ON ERROR`/`RESUME`/`ERR`, `STATIC`, fixed-length strings (`STRING * n` is accepted
   as a variable-length string with a warning), string fields in `TYPE`, `LBOUND`/`UBOUND`,
-  `MID$` as a statement, `DEF SEG`/`PEEK`/`POKE`/`VARPTR`, `PLAY`/`SOUND`, `VIEW`/`WINDOW`/`PAINT`/
+  `MID$` as a statement, `DEF SEG`, `INP`/`OUT` (use `ASM`), `PLAY`/`SOUND`, `VIEW`/`WINDOW`/`PAINT`/
   `DRAW`/`GET`/`PUT`/`PALETTE`/`POINT`, `CIRCLE` arcs and aspect, `COMMON`/`CHAIN`/`SHELL`,
   `TIME$`/`DATE$`, `INPUT$`, `ENVIRON$`, `COMMAND$`.

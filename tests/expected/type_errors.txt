@@ -3,5 +3,11 @@ type_errors.bas:2: error: type mismatch: a number is wanted, not a STRING
 type_errors.bas:4: error: no SUB named MISSING
 type_errors.bas:5: error: LEFT$ takes 2 arguments
 type_errors.bas:5: error: type mismatch: a number is wanted, not a STRING
+type_errors.bas:8: error: ASM: K is a constant; it has no storage
+type_errors.bas:8: error: ASM: S$ is not a number; {name} takes INTEGER, LONG or SINGLE variables
+type_errors.bas:8: error: ASM: expected {name} or {&name} in "{oops"
+type_errors.bas:9: error: VARPTR takes one variable, array element or field
+type_errors.bas:9: error: SADD takes a string variable
 type_errors.bas:3: error: no line or label NOWHERE in this program
+type_errors.bas:11: error: ASM: R% is passed by reference; copy it to a local variable (or make it BYVAL)
 exit 1

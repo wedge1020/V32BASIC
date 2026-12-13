@@ -1212,6 +1212,24 @@ static Stmt *statement(P *p)
             return s;
         case KW_BEEP:
             return new_stmt(p, S_BEEP, line);
+        case KW_POKE:
+            s = new_stmt(p, S_POKE, line);
+            s->a = expr(p);
+            expectop(p, ',');
+            s->b = expr(p);
+            return s;
+        case KW_ASM:        /* ASM "instruction" [, "instruction"...]: one v32cc asm { } block */
+            s = new_stmt(p, S_ASM, line);
+            do {
+                if (tk(p)->kind != TK_STR) {
+                    error_at(line, "ASM takes quoted instructions: ASM \"in R0, GPU_RemainingPixels\", \"mov {n%%}, R0\"");
+                    sync_stmt(p);
+                    return NULL;
+                }
+                vec_push(&s->items, xstrdup(tk(p)->text));
+                adv(p);
+            } while (acceptop(p, ','));
+            return s;
         case KW_VSYNC:
             return new_stmt(p, S_VSYNC, line);
         case KW_SCREEN:

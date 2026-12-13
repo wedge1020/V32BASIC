@@ -1,6 +1,6 @@
-.TH V32BASIC 1 "December 13, 2026" "v32basic 20261213-dev" "v32basic Manual"
+.TH V32BASIC 1 "December 13, 2026" "V32BASIC 20261213-dev" "V32BASIC Manual"
 .SH NAME
-v32basic \- QBasic-style BASIC to C translator for the Vircon32 console
+v32basic \- V32BASIC, a QBasic-style BASIC for the Vircon32 console, translated to C
 .SH SYNOPSIS
 .B v32basic
 .RI [ options ]
@@ -9,7 +9,7 @@ v32basic \- QBasic-style BASIC to C translator for the Vircon32 console
 .IR out.c | out.asm | out.vbin ]
 .SH DESCRIPTION
 .B v32basic
-reads a BASIC program in the QBasic 1.1 style, numbered or structured, and writes C99 for
+reads a V32BASIC program (BASIC in the QBasic 1.1 style), numbered or structured, and writes C99 for
 .BR "v32cc \-\-hosted" .
 The C includes the v32basic run time
 .RI ( basrt.h " and " basrt.c ),
@@ -22,6 +22,8 @@ output name, v32basic runs v32cc (and v32as) itself.
 The run time has no garbage collector: string variables own a buffer from
 .BR malloc ,
 and string temporaries live in a scratch area that is emptied at every statement.
+PEEK, POKE, VARPTR and SADD work on 32-bit words, and the ASM statement
+writes a v32cc asm block (one quoted instruction per string, {n%} for a variable).
 See
 .I docs/USAGE.md
 for the dialect, the console extensions and the differences from QBasic.

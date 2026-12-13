@@ -11,6 +11,7 @@
  * FUNCTION only when DIM SHARED at module level or named in the procedure's
  * SHARED statement; everything else a procedure uses is its own local.
  * DEF FN functions see every module-level variable. */
+#include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
 #include "v32basic.h"
@@ -57,6 +58,9 @@ const Builtin builtins[] = {
     {"PAD",     0,   TY_INT,  "iI",  "bas_pad"},
     {"KEYDOWN", 0,   TY_INT,  "i",   "bas_keydown"},
     {"FRAMES",  0,   TY_INT,  "",    "bas_frames"},
+    {"PEEK",    0,   TY_INT,  "i",   "bas_peek"},
+    {"VARPTR",  0,   TY_INT,  "*",   ""},
+    {"SADD",    0,   TY_INT,  "*",   ""},
     {NULL, 0, 0, NULL, NULL}
 };
 
@@ -303,7 +307,6 @@ static int split_dotted(Expr *e)
         *b = *e;
         b->text = base;
         b->suffix = 0;
-        b = b;
         for (p = strtok(rest, "."); p; p = strtok(NULL, ".")) {
             Expr *f = xcalloc(1, sizeof(Expr));
             f->kind = E_FIELD;
@@ -361,6 +364,16 @@ static void check_builtin(Expr *e, int bi)
                 want_str(e->args.v[2]);
             } else
                 error_at(e->line, "INSTR takes 2 or 3 arguments");
+        } else if (strcmp(b->name, "VARPTR") == 0 || strcmp(b->name, "SADD") == 0) {
+            /* the address of a variable, an array element or a field (SADD: of a string's characters) */
+            Expr *a = e->args.n == 1 ? e->args.v[0] : NULL;
+            int is_place = a && !a->paren &&
+                ((a->kind == E_NAME && a->sym && a->sym->kind != SY_CONST) ||
+                 (a->kind == E_APPLY && a->sym) || a->kind == E_FIELD);
+            if (!is_place)
+                error_at(e->line, "%s takes one variable, array element or field", b->name);
+            else if (b->name[0] == 'S' && a->ty.k != TY_STR)
+                error_at(e->line, "SADD takes a string variable");
         } else {        /* STRING$(n, code or string) */
             if (e->args.n != 2)
                 error_at(e->line, "STRING$ takes 2 arguments");
@@ -771,6 +784,63 @@ static void check_const(Stmt *c)
     vec_push(s->global ? &G->globals : &cur->syms, s);
 }
 
+/* ASM: {name} becomes the C name of a numeric variable, {&name} the label of a SUB or FUNCTION
+ * (or the address of a variable, as v32cc reads {&x}) */
+static char *asm_operands(const char *t, int line)
+{
+    Buf b = {0};
+    while (*t) {
+        const char *q;
+        char name[64];
+        int n = 0, amp = 0, suffix = 0;
+        Sym *s = NULL;
+        Proc *p;
+        if (*t != '{') {
+            buf_putc(&b, *t++);
+            continue;
+        }
+        q = t + 1;
+        if (*q == '&') {
+            amp = 1;
+            q++;
+        }
+        while ((isalnum((unsigned char)*q) || *q == '_') && n < 62)
+            name[n++] = (char)toupper((unsigned char)*q++);
+        name[n] = 0;
+        if (*q && strchr("%&!#$", *q))
+            suffix = *q++;
+        if (*q != '}' || n == 0 || !isalpha((unsigned char)name[0])) {
+            error_at(line, "ASM: expected {name} or {&name} in \"%s\"", t);
+            return b.s ? b.s : xstrdup("");
+        }
+        t = q + 1;
+        p = amp ? find_proc(name) : NULL;
+        if (p && (!suffix || suffix == p->suffix)) {
+            buf_printf(&b, "{&%s_%s}", p->is_deffn ? "fn" : "proc", cident(p->name));
+            continue;
+        }
+        name[n] = 0;        /* the bare name for the lookups, the suffixed one (shown) for messages */
+        if (cur->is_func && strcmp(name, cur->name) == 0 && cur->syms.n)
+            s = cur->syms.v[0];
+        else
+            s = lookup(name, suffix, 0);
+        if (!s)
+            s = implicit_var(name, suffix, line);
+        if (suffix) {
+            name[n] = (char)suffix;
+            name[n + 1] = 0;
+        }
+        if (s->kind == SY_CONST)
+            error_at(line, "ASM: %s is a constant; it has no storage", name);
+        else if (s->kind == SY_PARAM && !s->byval)
+            error_at(line, "ASM: %s is passed by reference; copy it to a local variable (or make it BYVAL)", name);
+        else if (s->ty.k != TY_INT && s->ty.k != TY_SNG)
+            error_at(line, "ASM: %s is not a number; {name} takes INTEGER, LONG or SINGLE variables", name);
+        buf_printf(&b, "{%s%s}", amp ? "&" : "", s->cname);
+    }
+    return b.s ? b.s : xstrdup("");
+}
+
 static void check_stmt(Stmt *s)
 {
     int i;
@@ -947,6 +1017,20 @@ static void check_stmt(Stmt *s)
             want_num(s->items.v[k]);
             s->items.v[k] = conv(s->items.v[k], TY_INT);
         }
+        return;
+    }
+    case S_POKE:
+        check(s->a);
+        want_num(s->a);
+        s->a = conv(s->a, TY_INT);
+        check(s->b);
+        want_num(s->b);
+        s->b = conv(s->b, TY_INT);
+        return;
+    case S_ASM: {
+        int k;
+        for (k = 0; k < s->items.n; k++)
+            s->items.v[k] = asm_operands(s->items.v[k], s->line);
         return;
     }
     case S_SWAP:

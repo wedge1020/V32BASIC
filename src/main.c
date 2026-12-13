@@ -16,7 +16,7 @@
 static void usage(FILE *f)
 {
     fputs("Usage: v32basic [options] PROGRAM.bas\n"
-          "  Translates a QBasic-style program to C for v32cc --hosted, and on\n"
+          "  Translates a V32BASIC (QBasic-style) program to C for v32cc --hosted, and on\n"
           "  request compiles and assembles it (man v32basic, docs/USAGE.md).\n"
           "\n"
           "Output:\n"
@@ -179,7 +179,7 @@ int main(int argc, char **argv)
             usage(stdout);
             return 0;
         } else if (!strcmp(a, "--version")) {
-            printf("v32basic %s\n", V32BASIC_VERSION);
+            printf("V32BASIC %s\n", V32BASIC_VERSION);
             return 0;
         } else if (!strcmp(a, "-o")) {
             if (++i >= argc)

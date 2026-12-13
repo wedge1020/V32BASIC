@@ -1,9 +1,16 @@
-# Changes
+# V32BASIC changes
 
 Newest first. The version string is `V32BASIC_VERSION` in `inc/v32basic.h` (`v32basic --version`).
 
 ## 2026-12-13 (version `20261213-dev`; the pilot)
 
+- Named V32BASIC (the language and the manual); the command stays `v32basic`, like the other tools.
+- `PEEK(address)`, `POKE address, value`, `VARPTR(v)` and `SADD(s$)` (whole words: the console's
+  memory is word-addressed), and `ASM "instruction", ...` for inline assembly through v32cc's `asm { }`
+  blocks, with `{n%}` for numeric variables and `{&Name}` for SUB and FUNCTION labels.
+- Makefile: `make version [VERSION=YYYYMMDD-status]` reads the version from `inc/v32basic.h`
+  and stamps the man page and README; `make archive` writes `../v32basic-project-YYYYMMDD.zip`.
+- Fixed a `-Wself-assign` warning in sema.c (clang).
 - First version: a QBasic-style BASIC translated to C for v32cc `--hosted`.
 - Front end: case-insensitive lexer with type suffixes (`% & ! # $`), `&H`/`&O` literals, `'`/`REM`
   comments, `_` line continuation, `?` for PRINT; recursive-descent parser for line-numbered and

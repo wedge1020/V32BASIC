@@ -36,6 +36,11 @@ typedef struct {
     char *p;
 } bstr;
 
+/* PEEK and POKE: one 32-bit word at a word address (RAM 0..0x3FFFFF, BIOS 0x10000000,
+   cartridge ROM 0x20000000, memory card 0x30000000) */
+#define bas_peek(a) (*(volatile int *)(a))
+#define bas_poke(a, v) (*(volatile int *)(a) = (v))
+
 #define BAS_LIT(n, s) ((bstr){(n), 0, (char *)(s)})
 
 /* arrays */

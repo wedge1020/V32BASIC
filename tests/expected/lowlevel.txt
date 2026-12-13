@@ -1,0 +1,12 @@
+peek x: 1234
+poked x: 99
+a(3): 7
+chars: 65  66
+q.y: 42
+asm int: 42
+asm float: 3
+same frame: 0
+sub label:-1
+twice: 42
+hello from SUB, local: 5
+Press any key to continue

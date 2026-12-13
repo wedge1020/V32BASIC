@@ -1,11 +1,12 @@
-# v32basic
+# V32BASIC
 
-A QBasic-style BASIC for the Vircon32 console. `v32basic` translates a `.bas` program to C,
-and v32cc (`--hosted`) and v32as take it the rest of the way. Old numbered listings
-(`10 PRINT`, `GOTO 100`, `GOSUB`, `DATA`) and structured QBasic programs (`SUB`, `FUNCTION`,
-`TYPE`, `SELECT CASE`, `DO...LOOP`) both run. Text goes to an 80x24 screen; `INPUT`,
-`LINE INPUT` and `INKEY$` read a v32kbd keyboard, with gamepad 0 and the on-screen keyboard
-as fallbacks.
+V32BASIC is a QBasic-style BASIC for the Vircon32 console. Its translator, the `v32basic`
+command (lower case, like the other v32 tools), turns a `.bas` program into C, and v32cc
+(`--hosted`) and v32as take it the rest of the way. Old numbered listings (`10 PRINT`,
+`GOTO 100`, `GOSUB`, `DATA`) and structured QBasic programs (`SUB`, `FUNCTION`, `TYPE`,
+`SELECT CASE`, `DO...LOOP`) both run. Text goes to an 80x24 screen; `INPUT`, `LINE INPUT` and
+`INKEY$` read a v32kbd keyboard, with gamepad 0 and the on-screen keyboard as fallbacks.
+`PEEK`, `POKE`, `VARPTR` and `ASM` reach the hardware directly.
 
 Version: `20261213-dev` (a pilot: see "Status" below).
 
@@ -15,6 +16,8 @@ bin/v32basic hello.bas                   # hello.c
 bin/v32basic hello.bas -o hello.vbin     # runs v32cc --hosted and v32as too
 packrom ...                              # wrap the .vbin in a cartridge, as for any v32cc program
 make check                               # tests/run.sh: needs v32cc, v32as, v32sim
+make version [VERSION=YYYYMMDD-dev]      # show the version, or set it everywhere
+make archive                             # ../v32basic-project-YYYYMMDD.zip
 ```
 
 ```basic
@@ -54,8 +57,8 @@ As in v32c++ and v32lua, the run time stays small and the expensive parts are sw
 
 A pilot: the subset in [docs/USAGE.md](docs/USAGE.md) works end to end and is tested in
 v32sim (`make check`). Not there yet: `PRINT USING`, files (`OPEN`/`PRINT #`), `ON ERROR`,
-`STATIC` variables and `SUB ... STATIC`, fixed-length strings (`STRING * n`), `DEF SEG`/`PEEK`/
-`POKE`, `PLAY`/`SOUND`, `VIEW`/`WINDOW`/`PAINT`/`DRAW`/`GET`/`PUT`, `LBOUND`/`UBOUND`,
+`STATIC` variables and `SUB ... STATIC`, fixed-length strings (`STRING * n`), `DEF SEG`,
+`PLAY`/`SOUND`, `VIEW`/`WINDOW`/`PAINT`/`DRAW`/`GET`/`PUT`, `LBOUND`/`UBOUND`,
 CIRCLE arcs. See the end of docs/USAGE.md for the differences from QBasic.
 
 ## Layout
