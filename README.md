@@ -56,10 +56,9 @@ As in v32c++ and v32lua, the run time stays small and the expensive parts are sw
 ## Status
 
 A pilot: the subset in [docs/USAGE.md](docs/USAGE.md) works end to end and is tested in
-v32sim (`make check`). Not there yet: `PRINT USING`, files (`OPEN`/`PRINT #`), `ON ERROR`,
+v32sim (`make check`). Not there yet: files (`OPEN`/`PRINT #`), `ON ERROR`,
 `STATIC` variables and `SUB ... STATIC`, fixed-length strings (`STRING * n`), `DEF SEG`,
-`PLAY`/`SOUND`, `VIEW`/`WINDOW`/`PAINT`/`DRAW`/`GET`/`PUT`, `LBOUND`/`UBOUND`,
-CIRCLE arcs. See the end of docs/USAGE.md for the differences from QBasic.
+`PLAY`/`SOUND`, `VIEW`/`WINDOW`/`PAINT`/`DRAW`/`GET`/`PUT`, CIRCLE arcs. See the end of docs/USAGE.md for the differences from QBasic.
 
 ## Layout
 

@@ -47,6 +47,8 @@ run shapes    "$top/samples/shapes.bas"  200 --input='RIGHT@40-44,RIGHT@50-54,DO
 run features  "$here/features.bas"       300
 run features2 "$here/features2.bas"      300
 run features3 "$here/features3.bas"       200
+run features4 "$here/features4.bas"       200
+run features5 "$here/features5.bas"       200
 run lowlevel  "$here/lowlevel.bas"        100
 run runtime_error "$here/runtime_error.bas" 100
 

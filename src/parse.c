@@ -670,9 +670,12 @@ static Stmt *parse_print(P *p, int line)
         return s;
     }
     if (acceptkw(p, KW_USING)) {
-        error_at(line, "PRINT USING is not supported yet");
-        sync_stmt(p);
-        return s;
+        s->c = expr(p);     /* the format; then the values, separated by ; or , */
+        if (!acceptop(p, ';') && !acceptop(p, ',')) {
+            error_at(line, "PRINT USING: expected ; after the format");
+            sync_stmt(p);
+            return s;
+        }
     }
     while (!at_end(p) && !iskw(p, KW_ELSE)) {
         PrintItem *it = xcalloc(1, sizeof(PrintItem));
@@ -1313,6 +1316,18 @@ static Stmt *statement(P *p)
             return NULL;
         }
         s->b = expr(p);
+        if (s->a->kind == E_APPLY && s->a->suffix == '$' && strcmp(s->a->text, "MID") == 0) {
+            /* MID$(target$, start[, length]) = replacement$ */
+            Expr *m = s->a;
+            if (m->args.n < 2 || m->args.n > 3) {
+                error_at(line, "MID$ statement: MID$(variable$, start[, length]) = string");
+                return NULL;
+            }
+            s->kind = S_MIDSET;
+            s->a = m->args.v[0];
+            s->c = m->args.v[1];
+            s->d = m->args.n == 3 ? m->args.v[2] : NULL;
+        }
         return s;
     }
     if (t->kind == TK_DATA) {

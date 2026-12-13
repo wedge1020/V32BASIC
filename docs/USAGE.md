@@ -99,12 +99,12 @@ procedures, with labels local to each procedure.
 
 | | |
 |---|---|
-| assignment | `[LET] x = expr`, `SWAP a, b` |
+| assignment | `[LET] x = expr`, `SWAP a, b`, `MID$(s$, start[, n]) = t$` (overwrites characters in place; the length of `s$` stays the same) |
 | decisions | `IF ... THEN ... [ELSE ...]` on one line (`THEN 100` jumps); block `IF / ELSEIF / ELSE / END IF`; `SELECT CASE` with `CASE 1, 3 TO 5, IS > 9`, `CASE ELSE` (numbers or strings) |
 | loops | `FOR ... TO ... [STEP ...] / NEXT [v[, w]]`, `WHILE / WEND`, `DO [WHILE c|UNTIL c] / LOOP [WHILE c|UNTIL c]`, `EXIT FOR`, `EXIT DO` |
 | jumps | `GOTO`, `GOSUB`, `RETURN [label]`, `ON n GOTO|GOSUB l1, l2, ...` |
 | data | `DATA` (numbers, bare words, quoted strings), `READ`, `RESTORE [label]` |
-| text | `PRINT` with `;`, `,` (14-column zones), `TAB(n)`, `SPC(n)`; `CLS`; `LOCATE row, col`; `COLOR fg[, bg]` |
+| text | `PRINT` with `;`, `,` (14-column zones), `TAB(n)`, `SPC(n)`; `PRINT USING` (below); `CLS`; `LOCATE row, col`; `COLOR fg[, bg]` |
 | input | `INPUT ["prompt";|,] v1, v2$ ...` (`?Redo from start` on a bad entry), `LINE INPUT ["prompt";] v$` |
 | graphics | `SCREEN n`, `PSET (x, y)[, c]`, `PRESET`, `LINE [(x1, y1)]-(x2, y2)[, c][, B|BF]`, `CIRCLE (x, y), r[, c]` |
 | memory | `POKE address, value` (see "Memory and assembly") |
@@ -118,7 +118,31 @@ Numbers: `ABS INT FIX SGN SQR SIN COS TAN ATN EXP LOG RND [(n)] TIMER CINT CLNG 
 Strings: `LEN ASC VAL INSTR([start,] a$, b$) LEFT$ RIGHT$ MID$(s$, start[, n]) CHR$ STR$ UCASE$
 LCASE$ LTRIM$ RTRIM$ SPACE$ STRING$(n, code|s$) HEX$ OCT$`.
 Screen and keys: `INKEY$ CSRLIN POS(0)`.
+Arrays: `LBOUND(a[, dimension]) UBOUND(a[, dimension])` (the array by its bare name, or `a()`;
+dimensions count from 1).
 Memory: `PEEK(address) VARPTR(variable) SADD(string$)`.
+
+## PRINT USING
+
+`PRINT USING format$; v1; v2 ...` prints each value through the next field of `format$`; the
+text between fields is printed as it is, `_` prints the next character as text, and the format
+starts again from the top when values remain. A `;` or `,` at the end keeps the cursor on the line.
+
+| field | prints |
+|---|---|
+| `###.##` | a number right-aligned, rounded to the `#`s after the point (half away from zero) |
+| `+` first or last | the sign, `+` or `-` |
+| `-` last | a `-` after a negative number |
+| `**` | fills the leading spaces with `*` |
+| `$$` | a `$` just before the digits; `**$` does both |
+| `,` before the point | a comma every three digits |
+| `^^^^`, `^^^^^` | exponent form, with 2 or 3 exponent digits |
+| `!` | the first character of a string |
+| `\  \` | as many characters as the field is wide (2 plus the spaces), padded with spaces |
+| `&` | the whole string |
+
+A number too wide for its field is printed whole after a `%`. A number for a string field, or a
+string for a number field, stops with "Type mismatch".
 
 Extensions for the console:
 
@@ -221,9 +245,9 @@ and v32prof map addresses to `prog.bas:LINE`.
 - Arguments to a procedure's string parameter that are expressions are copies; if the procedure
   assigns to such a copy, the new buffer is not freed until the program ends.
 - `INKEY$` waits for the next frame when no key is waiting (see "The screen").
-- Not supported yet: `PRINT USING`, `OPEN`/`CLOSE`/`PRINT #`/`INPUT #` and the other file
+- Not supported yet: `OPEN`/`CLOSE`/`PRINT #`/`INPUT #` and the other file
   statements, `ON ERROR`/`RESUME`/`ERR`, `STATIC`, fixed-length strings (`STRING * n` is accepted
-  as a variable-length string with a warning), string fields in `TYPE`, `LBOUND`/`UBOUND`,
-  `MID$` as a statement, `DEF SEG`, `INP`/`OUT` (use `ASM`), `PLAY`/`SOUND`, `VIEW`/`WINDOW`/`PAINT`/
+  as a variable-length string with a warning), string fields in `TYPE`,
+  `DEF SEG`, `INP`/`OUT` (use `ASM`), `PLAY`/`SOUND`, `VIEW`/`WINDOW`/`PAINT`/
   `DRAW`/`GET`/`PUT`/`PALETTE`/`POINT`, `CIRCLE` arcs and aspect, `COMMON`/`CHAIN`/`SHELL`,
   `TIME$`/`DATE$`, `INPUT$`, `ENVIRON$`, `COMMAND$`.

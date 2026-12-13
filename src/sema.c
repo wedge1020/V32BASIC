@@ -61,6 +61,8 @@ const Builtin builtins[] = {
     {"PEEK",    0,   TY_INT,  "i",   "bas_peek"},
     {"VARPTR",  0,   TY_INT,  "*",   ""},
     {"SADD",    0,   TY_INT,  "*",   ""},
+    {"LBOUND",  0,   TY_INT,  "*",   "bas_lbound"},
+    {"UBOUND",  0,   TY_INT,  "*",   "bas_ubound"},
     {NULL, 0, 0, NULL, NULL}
 };
 
@@ -351,6 +353,30 @@ static void check_builtin(Expr *e, int bi)
     const Builtin *b = &builtins[bi];
     int i;
     e->builtin = bi + 1;
+    if (strcmp(b->name, "LBOUND") == 0 || strcmp(b->name, "UBOUND") == 0) {
+        /* LBOUND(array[, dimension]): the array by its bare name (or name()) */
+        Expr *a = e->args.n ? e->args.v[0] : NULL;
+        Sym *s = NULL;
+        e->ty = ty_of(TY_INT);
+        if (e->args.n < 1 || e->args.n > 2) {
+            error_at(e->line, "%s takes an array and an optional dimension", b->name);
+            return;
+        }
+        if ((a->kind == E_NAME || (a->kind == E_APPLY && a->noargs)) && !strchr(a->text, '.'))
+            s = lookup(a->text, a->suffix, 1);
+        if (!s) {
+            error_at(e->line, "%s needs an array, written name or name()", b->name);
+            return;
+        }
+        a->sym = s;
+        a->ty = s->ty;
+        if (e->args.n == 2) {
+            check(e->args.v[1]);
+            want_num(e->args.v[1]);
+            e->args.v[1] = conv(e->args.v[1], TY_INT);
+        }
+        return;
+    }
     for (i = 0; i < e->args.n; i++)
         check(e->args.v[i]);
     if (strcmp(b->args, "*") == 0) {
@@ -860,10 +886,16 @@ static void check_stmt(Stmt *s)
         }
         return;
     case S_PRINT:
+        if (s->c) {
+            check(s->c);
+            want_str(s->c);
+        }
         for (i = 0; i < s->items.n; i++) {
             PrintItem *it = s->items.v[i];
             if (it->e) {
                 check(it->e);
+                if (it->func && s->c)
+                    error_at(s->line, "PRINT USING takes no TAB or SPC");
                 if (it->func) {
                     want_num(it->e);
                     it->e = conv(it->e, TY_INT);
@@ -1019,6 +1051,25 @@ static void check_stmt(Stmt *s)
         }
         return;
     }
+    case S_MIDSET:
+        if (s->a->kind != E_NAME && s->a->kind != E_APPLY && s->a->kind != E_FIELD) {
+            error_at(s->line, "MID$ statement: the first argument must be a string variable");
+            return;
+        }
+        check_lvalue(s->a);
+        if (s->a->ty.k != TY_STR)
+            error_at(s->line, "MID$ statement: the first argument must be a string variable");
+        check(s->c);
+        want_num(s->c);
+        s->c = conv(s->c, TY_INT);
+        if (s->d) {
+            check(s->d);
+            want_num(s->d);
+            s->d = conv(s->d, TY_INT);
+        }
+        check(s->b);
+        want_str(s->b);
+        return;
     case S_POKE:
         check(s->a);
         want_num(s->a);

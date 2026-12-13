@@ -1,0 +1,12 @@
+ 3  9 -1  4  2
+in sub: 3  9
+ 10
+Hello, Virco
+JEllo, Virco
+JEllo, VirXY 12
+ABC
+1xy45
+Literal
+ 1  2
+Subscript out of range
+Press any key to continue

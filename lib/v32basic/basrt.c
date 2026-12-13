@@ -21,6 +21,7 @@ void bas_error(int code)
     case BAS_ERR_MEMORY: m = "Out of memory"; break;
     case BAS_ERR_SUBSCRIPT: m = "Subscript out of range"; break;
     case BAS_ERR_DIVZERO: m = "Division by zero"; break;
+    case BAS_ERR_TYPE: m = "Type mismatch"; break;
     case BAS_ERR_STRSPACE: m = "Out of string space"; break;
     case BAS_ERR_STACK: m = "Out of stack space"; break;
     default: m = "Run-time error"; break;
@@ -71,6 +72,27 @@ void bas_sset(bstr *d, bstr s)
     } else if (s.len > 0 && d->p != s.p)
         memmove(d->p, s.p, s.len);
     d->len = s.len;
+}
+
+/* MID$(d$, start, n) = s$: overwrites characters in place; the length of d$ never changes */
+void bas_midset(bstr *d, int start, int n, bstr s)
+{
+    int room;
+    if (start < 1 || start > d->len || n < -1)
+        bas_error(BAS_ERR_ILLEGAL);
+    room = d->len - start + 1;
+    if (n < 0 || n > s.len)
+        n = s.len;
+    if (n > room)
+        n = room;
+    if (n <= 0)
+        return;
+    if (d->cap == 0) {      /* a borrowed buffer (a literal): take a copy before writing */
+        bstr old = *d;
+        d->len = 0;
+        bas_sset(d, old);
+    }
+    memmove(d->p + start - 1, s.p, n);
 }
 
 void bas_sfree(bstr *d)
@@ -547,6 +569,21 @@ int bas_frames(void)
 
 /* ---- arrays ------------------------------------------------------------------- */
 
+/* LBOUND and UBOUND: dimension d counts from 1 */
+int bas_lbound(bas_arr *a, int d)
+{
+    if (!a->data || d < 1 || d > a->ndims)
+        bas_error(BAS_ERR_SUBSCRIPT);
+    return a->lo[d - 1];
+}
+
+int bas_ubound(bas_arr *a, int d)
+{
+    if (!a->data || d < 1 || d > a->ndims)
+        bas_error(BAS_ERR_SUBSCRIPT);
+    return a->lo[d - 1] + a->n[d - 1] - 1;
+}
+
 int bas_ix1(bas_arr *a, int i)
 {
     i -= a->lo[0];
@@ -705,6 +742,281 @@ void bas_ps(bstr s)
     int i;
     for (i = 0; i < s.len; i++)
         bas_putc(s.p[i]);
+}
+
+/* ---- PRINT USING ------------------------------------------------------------------ */
+
+/* The format of the PRINT USING being printed: it lives until the end of the statement, as
+   the scratch area does. */
+static bstr bas_ufmt;
+static int bas_upos;            /* where the next scan starts */
+static int bas_ufields;         /* fields found since the format was set */
+
+typedef struct {
+    int kind;                   /* 'n' number, '!' first character, '\\' n characters, '&' all */
+    int width;
+    int ipos, dec, dot;         /* number: digit positions left of the point, right of it, a point */
+    int plus_lead, trail;       /* leading '+'; trailing '+' or '-' (or 0) */
+    int star, dollar, comma, expo;  /* "**", "$$", ',', exponent digits (0, 2 or 3) */
+} bas_ufield;
+
+static int bas_uat(int i)
+{
+    return i < bas_ufmt.len ? (unsigned char)bas_ufmt.p[i] : 0;
+}
+
+/* m >= 0 with dec decimals, rounded half away from zero as QBasic does (printf rounds a
+   tie such as 4.25 to even) */
+static void bas_ufixed(char *out, int size, float m, int dec)
+{
+    char buf[64];
+    int i, dp, last, n;
+    snprintf(buf, sizeof buf, "%.*f", dec + 3, (double)m);
+    dp = (int)(strchr(buf, '.') - buf);
+    last = dec ? dp + dec : dp - 1;     /* the last digit kept */
+    n = last + 1;
+    if (buf[dp + dec + 1] >= '5') {
+        for (i = last; i >= 0; i--) {
+            if (buf[i] == '.')
+                continue;
+            if (buf[i] < '9') {
+                buf[i]++;
+                break;
+            }
+            buf[i] = '0';
+        }
+        if (i < 0) {    /* 9.99 -> 10.00 */
+            memmove(buf + 1, buf, n);
+            buf[0] = '1';
+            n++;
+        }
+    }
+    buf[n] = 0;
+    snprintf(out, size, "%s", buf);
+}
+
+/* the length of a numeric field that starts at i, or 0 */
+static int bas_unum_at(int i)
+{
+    int c = bas_uat(i), d = bas_uat(i + 1);
+    if (c == '+')
+        return (d == '#' || (d == '.' && bas_uat(i + 2) == '#') || (d == '*' && bas_uat(i + 2) == '*') ||
+                (d == '$' && bas_uat(i + 2) == '$')) ? 1 : 0;
+    return c == '#' || (c == '.' && d == '#') || (c == '*' && d == '*') || (c == '$' && d == '$');
+}
+
+/* the field at i, or 0 when i starts literal text */
+static int bas_ufield_at(int i, bas_ufield *f)
+{
+    int c = bas_uat(i), j = i;
+    memset(f, 0, sizeof *f);
+    if (c == '!' || c == '&') {
+        f->kind = c;
+        f->width = 1;
+        return 1;
+    }
+    if (c == '\\') {
+        j = i + 1;
+        while (bas_uat(j) == ' ')
+            j++;
+        if (bas_uat(j) != '\\')
+            return 0;
+        f->kind = '\\';
+        f->width = j - i + 1;
+        return 1;
+    }
+    if (!bas_unum_at(i))
+        return 0;
+    f->kind = 'n';
+    if (bas_uat(j) == '+') {
+        f->plus_lead = 1;
+        j++;
+    }
+    if (bas_uat(j) == '*' && bas_uat(j + 1) == '*' && bas_uat(j + 2) == '$') {
+        f->star = f->dollar = 1;
+        f->ipos += 2;
+        j += 3;
+    } else if (bas_uat(j) == '*' && bas_uat(j + 1) == '*') {
+        f->star = 1;
+        f->ipos += 2;
+        j += 2;
+    } else if (bas_uat(j) == '$' && bas_uat(j + 1) == '$') {
+        f->dollar = 1;
+        f->ipos += 1;
+        j += 2;
+    }
+    while (bas_uat(j) == '#' || (bas_uat(j) == ',' && f->ipos > 0)) {
+        if (bas_uat(j) == ',')
+            f->comma = 1;
+        f->ipos++;
+        j++;
+    }
+    if (bas_uat(j) == '.') {
+        f->dot = 1;
+        j++;
+        while (bas_uat(j) == '#') {
+            f->dec++;
+            j++;
+        }
+    }
+    if (bas_uat(j) == '^' && bas_uat(j + 1) == '^' && bas_uat(j + 2) == '^' && bas_uat(j + 3) == '^') {
+        f->expo = 2;
+        j += 4;
+        if (bas_uat(j) == '^') {
+            f->expo = 3;
+            j++;
+        }
+    }
+    if (!f->plus_lead && (bas_uat(j) == '+' || bas_uat(j) == '-')) {
+        f->trail = bas_uat(j);
+        j++;
+    }
+    f->width = j - i;
+    return 1;
+}
+
+/* prints literal text up to the next field; returns 1 with the field (and moves past it), or 0
+   at the end of the format */
+static int bas_unext(bas_ufield *f)
+{
+    while (bas_upos < bas_ufmt.len) {
+        int c = bas_uat(bas_upos);
+        if (bas_ufield_at(bas_upos, f)) {
+            bas_upos += f->width;
+            bas_ufields++;
+            return 1;
+        }
+        if (c == '_' && bas_upos + 1 < bas_ufmt.len)
+            bas_upos++;
+        bas_putc(bas_uat(bas_upos));
+        bas_upos++;
+    }
+    return 0;
+}
+
+/* the field for the next value: the format starts again from the top when it runs out */
+static void bas_ufield_next(bas_ufield *f)
+{
+    if (bas_unext(f))
+        return;
+    if (bas_ufields == 0)
+        bas_error(BAS_ERR_ILLEGAL);         /* a format with no field */
+    bas_upos = 0;
+    bas_unext(f);
+}
+
+void bas_using_begin(bstr fmt)
+{
+    if (fmt.len == 0)
+        bas_error(BAS_ERR_ILLEGAL);
+    bas_ufmt = fmt;
+    bas_upos = 0;
+    bas_ufields = 0;
+}
+
+void bas_using_str(bstr s)
+{
+    bas_ufield f;
+    int i, n;
+    bas_ufield_next(&f);
+    if (f.kind == 'n')
+        bas_error(BAS_ERR_TYPE);
+    n = f.kind == '&' ? s.len : f.kind == '!' ? 1 : f.width;
+    for (i = 0; i < n; i++)
+        bas_putc(i < s.len ? s.p[i] : ' ');
+}
+
+void bas_using_num(float v, int isint, int iv)
+{
+    bas_ufield f;
+    char digits[48], body[80];
+    int neg, n = 0, i, k, len, e = 0;
+    bas_ufield_next(&f);
+    if (f.kind != 'n')
+        bas_error(BAS_ERR_TYPE);
+    neg = isint ? iv < 0 : v < 0;
+    if (f.expo) {
+        /* mantissa with `lead` digits before the point; QBasic keeps one place for the sign */
+        float m = isint ? (float)iv : v;
+        int lead = f.ipos - (f.plus_lead || f.trail ? 0 : 1);
+        float scale;
+        if (m < 0)
+            m = -m;
+        if (lead < 0)
+            lead = 0;
+        if (m != 0) {
+            e = (int)floorf(log10f(m)) - (lead - 1);
+            scale = powf(10.0f, (float)-e);
+            m *= scale;
+            /* rounding may carry into one more digit */
+            if (floorf(m * powf(10.0f, (float)f.dec) + 0.5f) >= powf(10.0f, (float)(lead + f.dec))) {
+                e++;
+                m /= 10.0f;
+            }
+        }
+        bas_ufixed(digits, sizeof digits, m, f.dec);
+        if (lead == 0 && digits[0] == '0')
+            memmove(digits, digits + 1, strlen(digits));
+    } else if (isint && f.dec == 0) {
+        unsigned int u = neg ? 0u - (unsigned int)iv : (unsigned int)iv;
+        snprintf(digits, sizeof digits, "%u", u);
+    } else {
+        float m = isint ? (float)iv : v;
+        bas_ufixed(digits, sizeof digits, m < 0 ? -m : m, f.dec);
+        if (f.dot && f.dec == 0)
+            strcat(digits, ".");
+        if (f.ipos == 0 && digits[0] == '0' && digits[1] == '.')
+            memmove(digits, digits + 1, strlen(digits));
+    }
+    if (neg) {      /* -0.00 prints as 0.00 */
+        for (i = 0; digits[i] && (digits[i] == '0' || digits[i] == '.'); i++)
+            ;
+        if (!digits[i])
+            neg = 0;
+    }
+    /* the sign, the dollar, the integer digits with commas, the rest */
+    if (f.plus_lead)
+        body[n++] = neg ? '-' : '+';
+    else if (neg && !f.trail)
+        body[n++] = '-';
+    if (f.dollar)
+        body[n++] = '$';
+    for (k = 0; digits[k] && digits[k] != '.'; k++)
+        ;
+    for (i = 0; i < k; i++) {
+        body[n++] = digits[i];
+        if (f.comma && !f.expo && (k - 1 - i) > 0 && (k - 1 - i) % 3 == 0)
+            body[n++] = ',';
+    }
+    for (i = k; digits[i]; i++)
+        body[n++] = digits[i];
+    if (f.expo)
+        n += snprintf(body + n, sizeof body - n, "E%c%0*d", e < 0 ? '-' : '+', f.expo, e < 0 ? -e : e);
+    if (f.trail == '+')
+        body[n++] = neg ? '-' : '+';
+    else if (f.trail == '-')
+        body[n++] = neg ? '-' : ' ';
+    body[n] = 0;
+    len = n;
+    if (len > f.width)
+        bas_putc('%');      /* it does not fit: QBasic prints all of it after a % */
+    else
+        for (i = len; i < f.width; i++)
+            bas_putc(f.star ? '*' : ' ');
+    for (i = 0; i < len; i++)
+        bas_putc(body[i]);
+}
+
+/* after the last value: the literal text up to the next field */
+void bas_using_end(void)
+{
+    bas_ufield f;
+    while (bas_upos < bas_ufmt.len && !bas_ufield_at(bas_upos, &f)) {
+        if (bas_uat(bas_upos) == '_' && bas_upos + 1 < bas_ufmt.len)
+            bas_upos++;
+        bas_putc(bas_uat(bas_upos));
+        bas_upos++;
+    }
 }
 
 void bas_pi(int v)

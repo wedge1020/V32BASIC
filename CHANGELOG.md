@@ -11,6 +11,9 @@ Newest first. The version string is `V32BASIC_VERSION` in `inc/v32basic.h` (`v32
 - Makefile: `make version [VERSION=YYYYMMDD-status]` reads the version from `inc/v32basic.h`
   and stamps the man page and README; `make archive` writes `../v32basic-project-YYYYMMDD.zip`.
 - Fixed a `-Wself-assign` warning in sema.c (clang).
+- `PRINT USING` with QBasic's fields (`#`, `.`, `,`, `+`, `-`, `**`, `$$`, `**$`, `^^^^`, `!`,
+  `\ \`, `&`, `_`), half-away-from-zero rounding, `%` for numbers too wide, format reuse.
+- `LBOUND(a[, d])` and `UBOUND(a[, d])`; the `MID$(s$, start[, n]) = t$` statement.
 - First version: a QBasic-style BASIC translated to C for v32cc `--hosted`.
 - Front end: case-insensitive lexer with type suffixes (`% & ! # $`), `&H`/`&O` literals, `'`/`REM`
   comments, `_` line continuation, `?` for PRINT; recursive-descent parser for line-numbered and

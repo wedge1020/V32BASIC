@@ -243,6 +243,8 @@ static char *builtin_call(Expr *e)
     }
     if (!strcmp(b->name, "MID") && e->args.n == 2)
         return xprintf("bas_mid(%s, %s, -1)", ce(a0), ce(e->args.v[1]));
+    if (!strcmp(b->name, "LBOUND") || !strcmp(b->name, "UBOUND"))
+        return xprintf("%s(&%s, %s)", b->cfunc, var_ref(a0->sym), e->args.n == 2 ? ce(e->args.v[1]) : "1");
     if (!strcmp(b->name, "VARPTR"))
         return xprintf("((int)&%s)", ce(a0));
     if (!strcmp(b->name, "SADD"))
@@ -482,6 +484,28 @@ static void emit_print(Stmt *s)
 {
     int i;
     int need_nl = 1;
+    if (s->c) {     /* PRINT USING */
+        ind();
+        fprintf(out, "bas_using_begin(%s);\n", ce(s->c));
+        for (i = 0; i < s->items.n; i++) {
+            PrintItem *it = s->items.v[i];
+            if (it->e) {
+                ind();
+                if (it->e->ty.k == TY_STR)
+                    fprintf(out, "bas_using_str(%s);\n", ce(it->e));
+                else if (it->e->ty.k == TY_INT)
+                    fprintf(out, "{ int u_ = %s; bas_using_num((float)u_, 1, u_); }\n", ce(it->e));
+                else
+                    fprintf(out, "bas_using_num(%s, 0, 0);\n", ce(it->e));
+            }
+            need_nl = (it->sep == 0);
+        }
+        ind();
+        fputs("bas_using_end();\n", out);
+        ind();
+        fputs(need_nl ? "bas_pnl();\n" : "bas_pend();\n", out);
+        return;
+    }
     for (i = 0; i < s->items.n; i++) {
         PrintItem *it = s->items.v[i];
         if (it->e) {
@@ -606,7 +630,7 @@ static void emit_stmt(Stmt *s)
         assign(s->a, ce(s->b), s->b->ty);
         return;
     case S_PRINT: {
-        int need = 0;
+        int need = s->c && makes_tmp(s->c);
         for (i = 0; i < s->items.n; i++)
             if (((PrintItem *)s->items.v[i])->e && makes_tmp(((PrintItem *)s->items.v[i])->e))
                 need = 1;
@@ -871,7 +895,19 @@ static void emit_stmt(Stmt *s)
         ind();
         fputs("bas_beep();\n", out);
         return;
+    case S_MIDSET:
+        if (makes_tmp(s->b) || makes_tmp(s->c) || (s->d && makes_tmp(s->d))) {
+            ind();
+            fputs("bas_tmp_top = _tm;\n", out);
+        }
+        ind();
+        fprintf(out, "bas_midset(&%s, %s, %s, %s);\n", ce(s->a), ce(s->c), s->d ? ce(s->d) : "-1", ce(s->b));
+        return;
     case S_POKE:
+        if (makes_tmp(s->a) || makes_tmp(s->b)) {
+            ind();
+            fputs("bas_tmp_top = _tm;\n", out);
+        }
         ind();
         fprintf(out, "bas_poke(%s, %s);\n", ce(s->a), ce(s->b));
         return;

@@ -70,6 +70,7 @@ enum {
     BAS_ERR_MEMORY = 7,         /* Out of memory */
     BAS_ERR_SUBSCRIPT = 9,      /* Subscript out of range */
     BAS_ERR_DIVZERO = 11,       /* Division by zero */
+    BAS_ERR_TYPE = 13,          /* Type mismatch */
     BAS_ERR_STRSPACE = 14,      /* Out of string space */
     BAS_ERR_STACK = 28          /* Out of stack space (GOSUB too deep) */
 };
@@ -94,9 +95,12 @@ int bas_ixn(bas_arr *a, int n, ...);
 #define BAS_UN(T, a, n, ...) (((T *)(a).data)[bas_ixn(&(a), (n), __VA_ARGS__)])
 void bas_dim(bas_arr *a, int isstr, int esz, int nd, ...);
 void bas_erase(bas_arr *a);
+int bas_lbound(bas_arr *a, int d);
+int bas_ubound(bas_arr *a, int d);
 
 /* strings */
 void bas_sset(bstr *d, bstr s);
+void bas_midset(bstr *d, int start, int n, bstr s);
 void bas_sfree(bstr *d);
 void bas_sswap(bstr *a, bstr *b);
 bstr bas_cat(bstr a, bstr b);
@@ -142,6 +146,10 @@ float bas_timer(void);
 void bas_init(int kbd_port);
 void bas_end(void);
 void bas_ps(bstr s);
+void bas_using_begin(bstr fmt);
+void bas_using_num(float v, int isint, int iv);
+void bas_using_str(bstr s);
+void bas_using_end(void);
 void bas_pi(int v);
 void bas_pf(float v);
 void bas_pcomma(void);
