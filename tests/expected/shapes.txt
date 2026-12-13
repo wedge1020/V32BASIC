@@ -1,0 +1,23 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ Move the dot with the d-pad or arrows, Esc or B quits
+
+ x=164 y=162
+Press any key to continue

@@ -1,0 +1,16 @@
+ 0  10  3 hi 314
+one two three
+returned to label
+sum 22.5 n = 0
+byref 11
+byval 10
+paren 10
+
+
+
+
+                             here 12  38
+-1  0 -1  0
+ 2147483647  32767  3840
+loop 3
+Press any key to continue

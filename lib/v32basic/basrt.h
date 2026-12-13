@@ -1,0 +1,173 @@
+/* basrt.h -- the v32basic run-time library, declarations.
+ *
+ * Every C file v32basic writes starts with #include "basrt.h" and ends with
+ * #include "basrt.c": the program and its run time are one translation unit
+ * for v32cc --hosted, so the program's sizes (BAS_TMP_WORDS, the DATA
+ * table) reach the run time without a link step.
+ *
+ * Strings are descriptors {len, cap, p}. cap > 0: p is malloc'd and owned
+ * (a variable or an array element). cap == 0: p is borrowed (a literal, or
+ * a temporary in bas_tmp[], valid until the statement that made it ends).
+ * Assigning copies into the destination's own storage (bas_sset). */
+#ifndef BASRT_H
+#define BASRT_H
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdarg.h>
+#include <math.h>
+#include <time.h>
+#include <video.h>
+#include <input.h>
+#include <audio.h>
+#include <v32term.h>
+
+#ifndef BAS_TMP_WORDS
+#define BAS_TMP_WORDS 16384
+#endif
+#ifndef BAS_GOSUB_DEPTH
+#define BAS_GOSUB_DEPTH 64
+#endif
+
+typedef struct {
+    int len;
+    int cap;
+    char *p;
+} bstr;
+
+#define BAS_LIT(n, s) ((bstr){(n), 0, (char *)(s)})
+
+/* arrays */
+#define BAS_MAXDIMS 8
+typedef struct {
+    char *data;
+    int ndims;
+    int lo[BAS_MAXDIMS];
+    int n[BAS_MAXDIMS];
+    int esz;
+    int isstr;
+    int total;
+} bas_arr;
+
+typedef struct {
+    int len;
+    const char *text;
+    float num;
+} bas_datum;
+
+/* run-time errors (QBasic's numbers) */
+enum {
+    BAS_ERR_RETURN = 3,         /* RETURN without GOSUB */
+    BAS_ERR_DATA = 4,           /* Out of DATA */
+    BAS_ERR_ILLEGAL = 5,        /* Illegal function call */
+    BAS_ERR_OVERFLOW = 6,
+    BAS_ERR_MEMORY = 7,         /* Out of memory */
+    BAS_ERR_SUBSCRIPT = 9,      /* Subscript out of range */
+    BAS_ERR_DIVZERO = 11,       /* Division by zero */
+    BAS_ERR_STRSPACE = 14,      /* Out of string space */
+    BAS_ERR_STACK = 28          /* Out of stack space (GOSUB too deep) */
+};
+
+extern int bas_tmp_top;
+void bas_error(int code);
+
+/* GOSUB: a stack of return-point numbers, local to each procedure */
+#define BAS_GOSUB_STACK() int _gs[BAS_GOSUB_DEPTH]; int _gsp = 0
+#define BAS_GS_PUSH(id) do { if (_gsp >= BAS_GOSUB_DEPTH) bas_error(BAS_ERR_STACK); _gs[_gsp++] = (id); } while (0)
+#define BAS_GS_POP() (_gsp > 0 ? _gs[--_gsp] : (bas_error(BAS_ERR_RETURN), 0))
+
+/* array elements: checked and unchecked */
+int bas_ix1(bas_arr *a, int i);
+int bas_ix2(bas_arr *a, int i, int j);
+int bas_ixn(bas_arr *a, int n, ...);
+#define BAS_E1(T, a, i)      (((T *)(a).data)[bas_ix1(&(a), (i))])
+#define BAS_E2(T, a, i, j)   (((T *)(a).data)[bas_ix2(&(a), (i), (j))])
+#define BAS_EN(T, a, n, ...) (((T *)(a).data)[bas_ixn(&(a), (n), __VA_ARGS__)])
+#define BAS_U1(T, a, i)      (((T *)(a).data)[(i) - (a).lo[0]])
+#define BAS_U2(T, a, i, j)   (((T *)(a).data)[((i) - (a).lo[0]) * (a).n[1] + ((j) - (a).lo[1])])
+#define BAS_UN(T, a, n, ...) (((T *)(a).data)[bas_ixn(&(a), (n), __VA_ARGS__)])
+void bas_dim(bas_arr *a, int isstr, int esz, int nd, ...);
+void bas_erase(bas_arr *a);
+
+/* strings */
+void bas_sset(bstr *d, bstr s);
+void bas_sfree(bstr *d);
+void bas_sswap(bstr *a, bstr *b);
+bstr bas_cat(bstr a, bstr b);
+bstr *bas_sref(bstr s);
+int  bas_scmp(bstr a, bstr b);
+bstr bas_tret(bstr s, int mark);
+bstr bas_tret_free(bstr *s, int mark);
+int  bas_len(bstr s);
+int  bas_asc(bstr s);
+float bas_val(bstr s);
+int  bas_instr(int start, bstr a, bstr b);
+bstr bas_left(bstr s, int n);
+bstr bas_right(bstr s, int n);
+bstr bas_mid(bstr s, int start, int n);
+bstr bas_chr(int c);
+bstr bas_str(float v);
+bstr bas_istr(int v);
+bstr bas_ucase(bstr s);
+bstr bas_lcase(bstr s);
+bstr bas_ltrim(bstr s);
+bstr bas_rtrim(bstr s);
+bstr bas_space(int n);
+bstr bas_string(int n, int c);
+bstr bas_hex(int v);
+bstr bas_oct(int v);
+
+/* numbers */
+int   bas_cint(float x);
+int   bas_idiv(int a, int b);
+int   bas_mod(int a, int b);
+float bas_fdiv(float a, float b);
+float bas_pow(float a, float b);
+int   bas_iabs(int a);
+int   bas_isgn(int a);
+int   bas_sgn(float a);
+float bas_sqr(float a);
+float bas_log(float a);
+float bas_rnd(float n);
+void  bas_randomize(float seed);
+float bas_timer(void);
+
+/* screen and keyboard */
+void bas_init(int kbd_port);
+void bas_end(void);
+void bas_ps(bstr s);
+void bas_pi(int v);
+void bas_pf(float v);
+void bas_pcomma(void);
+void bas_ptab(int n);
+void bas_pspc(int n);
+void bas_pnl(void);
+void bas_pend(void);
+void bas_input(bstr prompt, int has, int noq, const char *types);
+void bas_lineinput(bstr prompt, int has);
+bstr bas_in_s(int i);
+float bas_in_n(int i);
+bstr bas_inkey(void);
+int  bas_csrlin(void);
+int  bas_pos(void);
+int  bas_pad(int button, int port);
+int  bas_keydown(int key);
+int  bas_frames(void);
+void bas_cls(void);
+void bas_locate(int hr, int r, int hc, int c);
+void bas_color(int hf, int f, int hb, int b);
+void bas_sleep(float s);
+void bas_vsync(void);
+void bas_beep(void);
+void bas_screen(int mode);
+void bas_pset(int x, int y, int hc, int c, int preset);
+void bas_line(int h1, int x1, int y1, int x2, int y2, int hc, int c, int box);
+void bas_circle(int x, int y, int r, int hc, int c);
+
+/* DATA */
+float bas_read_n(void);
+bstr bas_read_s(void);
+void bas_restore(int index);
+
+#endif

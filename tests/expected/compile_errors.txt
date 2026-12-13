@@ -1,0 +1,4 @@
+compile_errors.bas:7: error: FUNCTION F without END FUNCTION
+compile_errors.bas:6: error: WHILE without WEND
+compile_errors.bas:4: error: FOR without NEXT
+exit 1

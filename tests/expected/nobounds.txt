@@ -1,0 +1,9 @@
+M: 11  23  32
+zero three two one
+swap 2.5  1.5
+box 9  7  2.25
+area 9
+fedcba
+pal:-1  0
+end A
+Press any key to continue

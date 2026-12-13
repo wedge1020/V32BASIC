@@ -1,0 +1,7 @@
+type_errors.bas:1: error: type mismatch: a number is wanted, not a STRING
+type_errors.bas:2: error: type mismatch: a number is wanted, not a STRING
+type_errors.bas:4: error: no SUB named MISSING
+type_errors.bas:5: error: LEFT$ takes 2 arguments
+type_errors.bas:5: error: type mismatch: a number is wanted, not a STRING
+type_errors.bas:3: error: no line or label NOWHERE in this program
+exit 1

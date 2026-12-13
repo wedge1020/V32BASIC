@@ -1,0 +1,98 @@
+.TH V32BASIC 1 "December 13, 2026" "v32basic 20261213-dev" "v32basic Manual"
+.SH NAME
+v32basic \- QBasic-style BASIC to C translator for the Vircon32 console
+.SH SYNOPSIS
+.B v32basic
+.RI [ options ]
+.I program.bas
+.RB [ \-o
+.IR out.c | out.asm | out.vbin ]
+.SH DESCRIPTION
+.B v32basic
+reads a BASIC program in the QBasic 1.1 style, numbered or structured, and writes C99 for
+.BR "v32cc \-\-hosted" .
+The C includes the v32basic run time
+.RI ( basrt.h " and " basrt.c ),
+so it builds with one v32cc call. With an
+.I .asm
+or
+.I .vbin
+output name, v32basic runs v32cc (and v32as) itself.
+.PP
+The run time has no garbage collector: string variables own a buffer from
+.BR malloc ,
+and string temporaries live in a scratch area that is emptied at every statement.
+See
+.I docs/USAGE.md
+for the dialect, the console extensions and the differences from QBasic.
+.SH OPTIONS
+.TP
+.BI \-o " file"
+Output file. The extension picks the stage:
+.I .c
+(default
+.IR program.c ),
+.IR .asm " or " .vbin .
+.TP
+.B \-g
+Debug information: #line markers to the .bas source, and
+.B \-g
+to v32cc and v32as.
+.TP
+.B \-\-no\-line\-markers
+Write no #line markers.
+.TP
+.B \-\-keep\-c
+Keep the intermediate C file when building .asm or .vbin.
+.TP
+.BI \-\-cc= path ", \-\-as=" path
+The v32cc and v32as to run.
+.TP
+.BI \-\-cc\-opt= option
+Pass one option to v32cc; may be repeated.
+.TP
+.BR \-\-bounds\-check ", " \-\-no\-bounds\-check
+Check array subscripts at run time (the default), or not.
+.TP
+.BI \-\-kbd\-port= n
+Gamepad port of the v32kbd keyboard, 0 to 3; 0 means no keyboard (default 1).
+.TP
+.BI \-\-tmp\-words= n
+Size of the string scratch area in words (default 16384, minimum 256).
+.TP
+.BI \-\-gosub\-depth= n
+GOSUB nesting allowed per procedure (default 64).
+.TP
+.B \-Werror
+Treat warnings as errors.
+.TP
+.B \-\-version
+Print the version and exit.
+.TP
+.B \-\-help
+Print a summary of the options and exit.
+.SH ENVIRONMENT
+.TP
+.B V32BASIC_LIB
+Directory that holds basrt.h and basrt.c. Otherwise
+.I ../lib/v32basic
+next to the v32basic binary is used.
+.TP
+.BR V32CC ", " V32AS
+The v32cc and v32as to run when
+.BR \-\-cc " and " \-\-as
+are not given. Otherwise the directory of v32basic, then
+.BR PATH ,
+is searched.
+.SH EXAMPLES
+.nf
+v32basic game.bas \-o game.vbin
+v32basic \-\-no\-bounds\-check \-\-kbd\-port=0 demo.bas
+v32cc \-\-hosted \-I /usr/local/lib/v32basic game.c \-o game.asm
+.fi
+.SH EXIT STATUS
+0 on success, 1 when the program has errors or a tool failed.
+.SH SEE ALSO
+.BR v32cc (1),
+.BR v32as (1),
+.BR v32sim (1)

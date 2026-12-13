@@ -1,0 +1,1112 @@
+/* sema.c -- names and types.
+ *
+ * Every name in the tree is resolved to a variable, array, constant,
+ * parameter, user FUNCTION or built-in function, and every expression gets a
+ * type: TY_INT (INTEGER and LONG: one 32-bit word), TY_SNG (SINGLE and
+ * DOUBLE: the console's one 32-bit float), TY_STR or TY_REC. Conversions
+ * between INT and SNG are made explicit (E_CONV), so emit.c never has to
+ * think about them.
+ *
+ * Scopes follow QBasic: module-level variables are visible in a SUB or
+ * FUNCTION only when DIM SHARED at module level or named in the procedure's
+ * SHARED statement; everything else a procedure uses is its own local.
+ * DEF FN functions see every module-level variable. */
+#include <stdlib.h>
+#include <string.h>
+#include "v32basic.h"
+
+const Builtin builtins[] = {
+    /* name     suffix ret      args   C function */
+    {"ABS",     0,   TY_NONE, "n",   "fabs"},
+    {"INT",     0,   TY_NONE, "n",   "floorf"},
+    {"FIX",     0,   TY_NONE, "n",   "truncf"},
+    {"SGN",     0,   TY_INT,  "n",   "bas_sgn"},
+    {"SQR",     0,   TY_SNG,  "n",   "bas_sqr"},
+    {"SIN",     0,   TY_SNG,  "n",   "sinf"},
+    {"COS",     0,   TY_SNG,  "n",   "cosf"},
+    {"TAN",     0,   TY_SNG,  "n",   "tanf"},
+    {"ATN",     0,   TY_SNG,  "n",   "atanf"},
+    {"EXP",     0,   TY_SNG,  "n",   "expf"},
+    {"LOG",     0,   TY_SNG,  "n",   "bas_log"},
+    {"RND",     0,   TY_SNG,  "N",   "bas_rnd"},
+    {"TIMER",   0,   TY_SNG,  "",    "bas_timer"},
+    {"CINT",    0,   TY_INT,  "n",   "bas_cint"},
+    {"CLNG",    0,   TY_INT,  "n",   "bas_cint"},
+    {"CSNG",    0,   TY_SNG,  "n",   ""},
+    {"CDBL",    0,   TY_SNG,  "n",   ""},
+    {"LEN",     0,   TY_INT,  "s",   "bas_len"},
+    {"ASC",     0,   TY_INT,  "s",   "bas_asc"},
+    {"VAL",     0,   TY_SNG,  "s",   "bas_val"},
+    {"INSTR",   0,   TY_INT,  "*",   "bas_instr"},
+    {"LEFT",    '$', TY_STR,  "si",  "bas_left"},
+    {"RIGHT",   '$', TY_STR,  "si",  "bas_right"},
+    {"MID",     '$', TY_STR,  "siI", "bas_mid"},
+    {"CHR",     '$', TY_STR,  "i",   "bas_chr"},
+    {"STR",     '$', TY_STR,  "n",   "bas_str"},
+    {"UCASE",   '$', TY_STR,  "s",   "bas_ucase"},
+    {"LCASE",   '$', TY_STR,  "s",   "bas_lcase"},
+    {"LTRIM",   '$', TY_STR,  "s",   "bas_ltrim"},
+    {"RTRIM",   '$', TY_STR,  "s",   "bas_rtrim"},
+    {"SPACE",   '$', TY_STR,  "i",   "bas_space"},
+    {"STRING",  '$', TY_STR,  "*",   "bas_string"},
+    {"HEX",     '$', TY_STR,  "i",   "bas_hex"},
+    {"OCT",     '$', TY_STR,  "i",   "bas_oct"},
+    {"INKEY",   '$', TY_STR,  "",    "bas_inkey"},
+    {"CSRLIN",  0,   TY_INT,  "",    "bas_csrlin"},
+    {"POS",     0,   TY_INT,  "N",   "bas_pos"},
+    {"PAD",     0,   TY_INT,  "iI",  "bas_pad"},
+    {"KEYDOWN", 0,   TY_INT,  "i",   "bas_keydown"},
+    {"FRAMES",  0,   TY_INT,  "",    "bas_frames"},
+    {NULL, 0, 0, NULL, NULL}
+};
+
+int find_builtin(const char *name, int suffix)
+{
+    int i;
+    for (i = 0; builtins[i].name; i++)
+        if (strcmp(builtins[i].name, name) == 0 && builtins[i].suffix == suffix)
+            return i;
+    return -1;
+}
+
+Type ty_of(int k)
+{
+    Type t;
+    t.k = k;
+    t.rec = NULL;
+    return t;
+}
+
+int type_of_suffix(int suffix)
+{
+    switch (suffix) {
+    case '%': case '&': return TY_INT;
+    case '!': case '#': return TY_SNG;
+    case '$': return TY_STR;
+    }
+    return TY_NONE;
+}
+
+static const char *tyname(Type t)
+{
+    switch (t.k) {
+    case TY_INT: return "INTEGER";
+    case TY_SNG: return "SINGLE";
+    case TY_STR: return "STRING";
+    case TY_REC: return t.rec ? t.rec->name : "TYPE";
+    }
+    return "nothing";
+}
+
+static int isnum(Type t) { return t.k == TY_INT || t.k == TY_SNG; }
+
+/* ---- scopes ----------------------------------------------------------------- */
+
+static Program *G;
+static Proc *cur;            /* procedure being checked */
+
+static char *cident(const char *name)
+{
+    Buf b = {0};
+    for (; *name; name++) {
+        if (*name == '.')
+            buf_puts(&b, "_d");
+        else if (*name == '_')
+            buf_puts(&b, "__");
+        else
+            buf_putc(&b, *name);
+    }
+    return b.s;
+}
+
+static char tychar(Type t)
+{
+    switch (t.k) {
+    case TY_INT: return 'i';
+    case TY_SNG: return 's';
+    case TY_STR: return 'S';
+    case TY_REC: return 'r';
+    }
+    return 'x';
+}
+
+static RecDef *find_rec(const char *name)
+{
+    int i;
+    for (i = 0; i < G->recs.n; i++)
+        if (strcmp(((RecDef *)G->recs.v[i])->name, name) == 0)
+            return G->recs.v[i];
+    return NULL;
+}
+
+static Proc *find_proc(const char *name)
+{
+    int i;
+    for (i = 0; i < G->procs.n; i++) {
+        Proc *p = G->procs.v[i];
+        if (strcmp(p->name, name) == 0)
+            return p;
+    }
+    return NULL;
+}
+
+/* the type of a name written without AS: suffix, else DEFtype of the first letter */
+static Type default_type(const char *name, int suffix)
+{
+    int k = type_of_suffix(suffix);
+    if (k == TY_NONE)
+        k = G->deftype[(unsigned char)name[0] - 'A'];
+    return ty_of(k);
+}
+
+static Sym *search(Vec *v, int kind_array, const char *name, int suffix)
+{
+    int i;
+    int want = type_of_suffix(suffix);
+    /* a name declared with AS is found without a suffix */
+    for (i = 0; i < v->n; i++) {
+        Sym *s = v->v[i];
+        int isarr = (s->kind == SY_ARRAY || s->kind == SY_ARRPARAM);
+        if (isarr != kind_array || strcmp(s->name, name) != 0)
+            continue;
+        if (s->kind == SY_CONST)
+            return s;
+        if (want == TY_NONE) {
+            if (s->declared == 2)       /* AS type */
+                return s;
+        } else if (s->ty.k == want)
+            return s;
+    }
+    {
+        Type t = default_type(name, suffix);
+        for (i = 0; i < v->n; i++) {
+            Sym *s = v->v[i];
+            int isarr = (s->kind == SY_ARRAY || s->kind == SY_ARRPARAM);
+            if (isarr == kind_array && strcmp(s->name, name) == 0 && s->ty.k == t.k && s->declared != 2)
+                return s;
+        }
+    }
+    return NULL;
+}
+
+static int shared_in(Proc *p, const char *name)
+{
+    int i;
+    for (i = 0; i < p->shared.n; i++)
+        if (strcmp(p->shared.v[i], name) == 0)
+            return 1;
+    return 0;
+}
+
+/* finds a variable or array visible in the current procedure */
+static Sym *lookup(const char *name, int suffix, int array)
+{
+    Sym *s;
+    if (cur != G->main) {
+        s = search(&cur->syms, array, name, suffix);
+        if (s)
+            return s;
+        s = search(&G->globals, array, name, suffix);
+        if (s && (s->kind == SY_CONST || cur->is_deffn || s->shared || shared_in(cur, name)))
+            return s;
+        return NULL;
+    }
+    return search(&G->globals, array, name, suffix);
+}
+
+static Sym *new_sym(int kind, const char *name, Type ty, int global, int line)
+{
+    Sym *s = xcalloc(1, sizeof(Sym));
+    s->kind = kind;
+    s->name = xstrdup(name);
+    s->ty = ty;
+    s->global = global;
+    s->line = line;
+    s->cname = xprintf("%c%s_%c", global ? 'g' : 'l', cident(name), tychar(ty));
+    if (ty.k == TY_REC && ty.rec)
+        s->cname = xprintf("%c%s_r%s", global ? 'g' : 'l', cident(name), cident(ty.rec->name));
+    if (kind == SY_ARRAY)
+        s->cname = xprintf("%sA", s->cname);
+    vec_push(global ? &G->globals : &cur->syms, s);
+    return s;
+}
+
+/* a variable the program uses without DIM: made in the current scope */
+static Sym *implicit_var(const char *name, int suffix, int line)
+{
+    Sym *s = lookup(name, suffix, 0);
+    if (s)
+        return s;
+    return new_sym(SY_VAR, name, default_type(name, suffix), cur == G->main, line);
+}
+
+/* ---- expressions -------------------------------------------------------------- */
+
+static void check(Expr *e);
+
+static Expr *conv(Expr *e, int k)
+{
+    Expr *c;
+    if (e->ty.k == k)
+        return e;
+    if (!isnum(e->ty) || (k != TY_INT && k != TY_SNG)) {
+        error_at(e->line, "type mismatch: %s where a %s is wanted", tyname(e->ty), tyname(ty_of(k)));
+        return e;
+    }
+    if (e->kind == E_INT && k == TY_SNG) {
+        e->kind = E_FLT;
+        e->fval = (double)e->ival;
+        e->text = NULL;
+        e->ty = ty_of(TY_SNG);
+        return e;
+    }
+    c = xcalloc(1, sizeof(Expr));
+    c->kind = E_CONV;
+    c->line = e->line;
+    c->a = e;
+    c->ty = ty_of(k);
+    return c;
+}
+
+static void want_num(Expr *e)
+{
+    if (!isnum(e->ty))
+        error_at(e->line, "type mismatch: a number is wanted, not a %s", tyname(e->ty));
+}
+
+static void want_str(Expr *e)
+{
+    if (e->ty.k != TY_STR)
+        error_at(e->line, "type mismatch: a STRING is wanted, not a %s", tyname(e->ty));
+}
+
+/* name.field.field where name is a record variable: turn the dotted name into E_FIELD nodes */
+static int split_dotted(Expr *e)
+{
+    char *dot = strchr(e->text, '.');
+    char *base;
+    Sym *s;
+    if (!dot)
+        return 0;
+    base = xcalloc(dot - e->text + 1, 1);
+    memcpy(base, e->text, dot - e->text);
+    s = lookup(base, 0, e->kind == E_APPLY);
+    if (!s || s->ty.k != TY_REC) {
+        free(base);
+        return 0;
+    }
+    {
+        /* rebuild: e becomes the last field, its base the rest */
+        Expr *b = xcalloc(1, sizeof(Expr));
+        char *rest = xstrdup(dot + 1);
+        char *p;
+        *b = *e;
+        b->text = base;
+        b->suffix = 0;
+        b = b;
+        for (p = strtok(rest, "."); p; p = strtok(NULL, ".")) {
+            Expr *f = xcalloc(1, sizeof(Expr));
+            f->kind = E_FIELD;
+            f->line = e->line;
+            f->a = b;
+            f->text = xstrdup(p);
+            b = f;
+        }
+        /* the suffix belongs to the last field */
+        b->suffix = e->suffix;
+        *e = *b;
+    }
+    return 1;
+}
+
+static void check_args(Expr *e, const char *spec)
+{
+    int i, n = e->args.n;
+    int min = 0, max = (int)strlen(spec);
+    for (i = 0; spec[i]; i++)
+        if (spec[i] == 'n' || spec[i] == 's' || spec[i] == 'i')
+            min++;
+    if (n < min || n > max) {
+        error_at(e->line, "%s%s takes %d argument%s", e->text, e->suffix == '$' ? "$" : "",
+                 min == max ? min : max, max == 1 ? "" : "s");
+        return;
+    }
+    for (i = 0; i < n; i++) {
+        Expr *a = e->args.v[i];
+        char c = spec[i] | 0x20;
+        if (c == 's')
+            want_str(a);
+        else if (c == 'i')
+            e->args.v[i] = conv(a, TY_INT);
+        else
+            want_num(a);
+    }
+}
+
+static void check_builtin(Expr *e, int bi)
+{
+    const Builtin *b = &builtins[bi];
+    int i;
+    e->builtin = bi + 1;
+    for (i = 0; i < e->args.n; i++)
+        check(e->args.v[i]);
+    if (strcmp(b->args, "*") == 0) {
+        if (strcmp(b->name, "INSTR") == 0) {
+            if (e->args.n == 2) {
+                want_str(e->args.v[0]);
+                want_str(e->args.v[1]);
+            } else if (e->args.n == 3) {
+                e->args.v[0] = conv(e->args.v[0], TY_INT);
+                want_str(e->args.v[1]);
+                want_str(e->args.v[2]);
+            } else
+                error_at(e->line, "INSTR takes 2 or 3 arguments");
+        } else {        /* STRING$(n, code or string) */
+            if (e->args.n != 2)
+                error_at(e->line, "STRING$ takes 2 arguments");
+            else {
+                Expr *a = e->args.v[1];
+                e->args.v[0] = conv(e->args.v[0], TY_INT);
+                if (a->ty.k != TY_STR)
+                    e->args.v[1] = conv(a, TY_INT);
+            }
+        }
+    } else
+        check_args(e, b->args);
+    if (b->ret == TY_NONE)
+        e->ty = e->args.n ? ((Expr *)e->args.v[0])->ty : ty_of(TY_SNG);
+    else
+        e->ty = ty_of(b->ret);
+    if (e->ty.k == TY_NONE)
+        e->ty = ty_of(TY_SNG);
+}
+
+static void check_call_args(Expr *e, Proc *p, Vec *args, int line)
+{
+    int i;
+    if (args->n != p->params.n) {
+        error_at(line, "%s takes %d argument%s, not %d", p->name, p->params.n, p->params.n == 1 ? "" : "s",
+                 args->n);
+        return;
+    }
+    (void)e;
+    for (i = 0; i < args->n; i++) {
+        Expr *a = args->v[i];
+        Param *pa = p->params.v[i];
+        if (pa->is_array) {
+            if (a->kind == E_APPLY && a->noargs) {
+                Sym *s = lookup(a->text, a->suffix, 1);
+                if (!s)
+                    error_at(line, "%s() is not an array", a->text);
+                else if (s->ty.k != pa->ty.k)
+                    error_at(line, "array %s() is %s but %s wants %s", a->text, tyname(s->ty), p->name,
+                             tyname(pa->ty));
+                a->sym = s;
+                a->ty = s ? s->ty : ty_of(TY_SNG);
+            } else
+                error_at(line, "argument %d of %s must be an array, written name()", i + 1, p->name);
+            continue;
+        }
+        check(a);
+        if (pa->ty.k == TY_STR)
+            want_str(a);
+        else if (pa->ty.k == TY_REC) {
+            if (a->ty.k != TY_REC || a->ty.rec != pa->ty.rec)
+                error_at(line, "argument %d of %s must be a %s", i + 1, p->name, tyname(pa->ty));
+        } else {
+            want_num(a);
+            if (isnum(a->ty) && a->ty.k != pa->ty.k)
+                args->v[i] = conv(a, pa->ty.k);
+        }
+    }
+}
+
+static void check_apply_array(Expr *e, Sym *s)
+{
+    int i;
+    e->sym = s;
+    e->ty = s->ty;
+    if (s->ndims == 0)
+        s->ndims = e->args.n;
+    else if (s->ndims != e->args.n)
+        error_at(e->line, "%s has %d dimension%s, not %d", e->text, s->ndims, s->ndims == 1 ? "" : "s", e->args.n);
+    for (i = 0; i < e->args.n; i++) {
+        check(e->args.v[i]);
+        want_num(e->args.v[i]);
+        e->args.v[i] = conv(e->args.v[i], TY_INT);
+    }
+}
+
+static void check(Expr *e)
+{
+    switch (e->kind) {
+    case E_INT:
+        e->ty = ty_of(TY_INT);
+        return;
+    case E_FLT:
+        e->ty = ty_of(TY_SNG);
+        return;
+    case E_STR:
+        e->ty = ty_of(TY_STR);
+        return;
+    case E_CONV:
+        return;
+    case E_NAME: {
+        Sym *s;
+        Proc *p;
+        int bi;
+        if (split_dotted(e)) {
+            check(e);
+            return;
+        }
+        /* inside a FUNCTION, its own name is the result */
+        if (cur->is_func && strcmp(e->text, cur->name) == 0) {
+            e->sym = (Sym *)cur->syms.v[0];
+            e->ty = e->sym->ty;
+            return;
+        }
+        s = lookup(e->text, e->suffix, 0);
+        if (s) {
+            e->sym = s;
+            e->ty = s->ty;
+            return;
+        }
+        p = find_proc(e->text);
+        if (p && p->is_func) {
+            e->kind = E_APPLY;
+            e->proc = p;
+            e->ty = p->ret;
+            if (p->params.n)
+                error_at(e->line, "%s takes %d argument%s", p->name, p->params.n, p->params.n == 1 ? "" : "s");
+            return;
+        }
+        bi = find_builtin(e->text, e->suffix);
+        if (bi >= 0 && strchr("NI", builtins[bi].args[0] ? builtins[bi].args[0] : 'N')) {
+            e->kind = E_APPLY;
+            check_builtin(e, bi);
+            return;
+        }
+        if (bi >= 0) {
+            error_at(e->line, "%s%s needs arguments", e->text, e->suffix == '$' ? "$" : "");
+            e->ty = ty_of(builtins[bi].ret ? builtins[bi].ret : TY_SNG);
+            return;
+        }
+        if (p) {
+            error_at(e->line, "SUB %s used as a value", p->name);
+            e->ty = ty_of(TY_SNG);
+            return;
+        }
+        s = implicit_var(e->text, e->suffix, e->line);
+        e->sym = s;
+        e->ty = s->ty;
+        return;
+    }
+    case E_APPLY: {
+        Sym *s;
+        Proc *p;
+        int bi;
+        if (split_dotted(e)) {
+            check(e);
+            return;
+        }
+        s = lookup(e->text, e->suffix, 1);
+        if (s) {
+            check_apply_array(e, s);
+            return;
+        }
+        p = find_proc(e->text);
+        if (p) {
+            if (!p->is_func)
+                error_at(e->line, "SUB %s used as a value", p->name);
+            e->proc = p;
+            e->ty = p->ret;
+            check_call_args(e, p, &e->args, e->line);
+            return;
+        }
+        bi = find_builtin(e->text, e->suffix);
+        if (bi >= 0) {
+            check_builtin(e, bi);
+            return;
+        }
+        /* an array never DIM'd: QBasic makes it with 11 elements per dimension (0 to 10) */
+        s = new_sym(SY_ARRAY, e->text, default_type(e->text, e->suffix), cur == G->main, e->line);
+        s->ndims = e->args.n;
+        check_apply_array(e, s);
+        return;
+    }
+    case E_FIELD: {
+        int i;
+        RecDef *r;
+        check(e->a);
+        if (e->a->ty.k != TY_REC) {
+            error_at(e->line, ".%s on something that is not a TYPE", e->text);
+            e->ty = ty_of(TY_SNG);
+            return;
+        }
+        r = e->a->ty.rec;
+        for (i = 0; i < r->fields.n; i++) {
+            Field *f = r->fields.v[i];
+            if (strcmp(f->name, e->text) == 0) {
+                e->field = f;
+                e->ty = f->ty;
+                return;
+            }
+        }
+        error_at(e->line, "TYPE %s has no field %s", r->name, e->text);
+        e->ty = ty_of(TY_SNG);
+        return;
+    }
+    case E_UN:
+        check(e->a);
+        if (e->op == '-') {
+            want_num(e->a);
+            e->ty = e->a->ty;
+        } else {        /* NOT */
+            want_num(e->a);
+            e->a = conv(e->a, TY_INT);
+            e->ty = ty_of(TY_INT);
+        }
+        return;
+    case E_BIN: {
+        int op = e->op;
+        check(e->a);
+        check(e->b);
+        if (op == '+' && e->a->ty.k == TY_STR && e->b->ty.k == TY_STR) {
+            e->ty = ty_of(TY_STR);
+            return;
+        }
+        if (op == '=' || op == '<' || op == '>' || op == OP_NE || op == OP_LE || op == OP_GE) {
+            if (e->a->ty.k == TY_STR || e->b->ty.k == TY_STR) {
+                want_str(e->a);
+                want_str(e->b);
+            } else {
+                want_num(e->a);
+                want_num(e->b);
+                if (e->a->ty.k != e->b->ty.k) {
+                    e->a = conv(e->a, TY_SNG);
+                    e->b = conv(e->b, TY_SNG);
+                }
+            }
+            e->ty = ty_of(TY_INT);
+            return;
+        }
+        want_num(e->a);
+        want_num(e->b);
+        if (!isnum(e->a->ty) || !isnum(e->b->ty)) {
+            e->ty = ty_of(TY_SNG);
+            return;
+        }
+        switch (op) {
+        case '/':
+        case '^':
+            e->a = conv(e->a, TY_SNG);
+            e->b = conv(e->b, TY_SNG);
+            e->ty = ty_of(TY_SNG);
+            return;
+        case '+': case '-': case '*':
+            if (e->a->ty.k == TY_INT && e->b->ty.k == TY_INT)
+                e->ty = ty_of(TY_INT);
+            else {
+                e->a = conv(e->a, TY_SNG);
+                e->b = conv(e->b, TY_SNG);
+                e->ty = ty_of(TY_SNG);
+            }
+            return;
+        default:        /* \ MOD AND OR XOR EQV IMP: integers */
+            e->a = conv(e->a, TY_INT);
+            e->b = conv(e->b, TY_INT);
+            e->ty = ty_of(TY_INT);
+            return;
+        }
+    }
+    }
+}
+
+/* an assignable place */
+static void check_lvalue(Expr *e)
+{
+    if (!e)
+        return;
+    if (e->kind == E_NAME) {
+        Sym *s;
+        if (split_dotted(e)) {
+            check_lvalue(e);
+            return;
+        }
+        if (cur->is_func && strcmp(e->text, cur->name) == 0) {
+            e->sym = (Sym *)cur->syms.v[0];
+            e->ty = e->sym->ty;
+            return;
+        }
+        s = lookup(e->text, e->suffix, 0);
+        if (!s)
+            s = implicit_var(e->text, e->suffix, e->line);
+        if (s->kind == SY_CONST)
+            error_at(e->line, "%s is a constant", e->text);
+        e->sym = s;
+        e->ty = s->ty;
+        return;
+    }
+    if (e->kind == E_APPLY) {
+        Sym *s;
+        if (split_dotted(e)) {
+            check_lvalue(e);
+            return;
+        }
+        s = lookup(e->text, e->suffix, 1);
+        if (!s) {
+            if (find_proc(e->text) || find_builtin(e->text, e->suffix) >= 0) {
+                error_at(e->line, "%s cannot be assigned to", e->text);
+                e->ty = ty_of(TY_SNG);
+                return;
+            }
+            s = new_sym(SY_ARRAY, e->text, default_type(e->text, e->suffix), cur == G->main, e->line);
+            s->ndims = e->args.n;
+        }
+        check_apply_array(e, s);
+        return;
+    }
+    if (e->kind == E_FIELD) {
+        check(e);
+        return;
+    }
+    error_at(e->line, "this cannot be assigned to");
+}
+
+/* ---- statements ------------------------------------------------------------------ */
+
+static void check_block(Vec *b);
+
+static Type dim_type(DimItem *d)
+{
+    Type t = d->ty;
+    if (t.k == TY_NONE)
+        return default_type(d->name, d->suffix);
+    if (t.k == TY_REC) {
+        t.rec = find_rec(d->recname);
+        if (!t.rec) {
+            error_at(d->line, "unknown TYPE %s", d->recname);
+            t.k = TY_SNG;
+        }
+    }
+    if (d->suffix && type_of_suffix(d->suffix) != t.k)
+        error_at(d->line, "%s%c AS %s: the suffix and the type differ", d->name, d->suffix, tyname(t));
+    return t;
+}
+
+static void check_dim(Stmt *s)
+{
+    int i, j;
+    for (i = 0; i < s->items.n; i++) {
+        DimItem *d = s->items.v[i];
+        Type t = dim_type(d);
+        int global = (cur == G->main);
+        Sym *sym;
+        if (d->shared && !global && s->kind != S_SHARED)
+            error_at(d->line, "DIM SHARED is only allowed at module level");
+        if (s->kind == S_SHARED) {
+            /* SHARED name inside a procedure: use the module's (made there if the module never uses it) */
+            vec_push(&cur->shared, d->name);
+            if (!search(&G->globals, d->is_array, d->name, d->suffix)) {
+                Proc *save = cur;
+                Sym *g;
+                cur = G->main;
+                g = new_sym(d->is_array ? SY_ARRAY : SY_VAR, d->name, t, 1, d->line);
+                if (d->ty.k != TY_NONE)
+                    g->declared = 2;
+                g->dimmed = 1;
+                cur = save;
+            }
+            continue;
+        }
+        for (j = 0; j < d->hi.n; j++) {
+            if (d->lo.v[j]) {
+                check(d->lo.v[j]);
+                want_num(d->lo.v[j]);
+                d->lo.v[j] = conv(d->lo.v[j], TY_INT);
+            }
+            check(d->hi.v[j]);
+            want_num(d->hi.v[j]);
+            d->hi.v[j] = conv(d->hi.v[j], TY_INT);
+        }
+        sym = global ? search(&G->globals, d->is_array, d->name, d->suffix)
+                     : search(&cur->syms, d->is_array, d->name, d->suffix);
+        if (sym && d->ty.k != TY_NONE && sym->declared != 2)
+            sym = NULL;
+        if (sym && (sym->ty.k != t.k || sym->ty.rec != t.rec))
+            sym = NULL;
+        if (!sym) {
+            sym = new_sym(d->is_array ? SY_ARRAY : SY_VAR, d->name, t, global, d->line);
+            if (d->ty.k != TY_NONE)
+                sym->declared = 2;
+            if (d->is_array)
+                sym->ndims = d->hi.n;
+        } else if (d->is_array && sym->ndims && d->hi.n && sym->ndims != d->hi.n)
+            error_at(d->line, "%s was used with %d dimensions", d->name, sym->ndims);
+        if (d->is_array && !sym->ndims)
+            sym->ndims = d->hi.n;
+        if (d->is_array)
+            sym->dimmed = 1;
+        if (d->shared)
+            sym->shared = 1;
+        d->sym = sym;
+    }
+}
+
+static void check_const(Stmt *c)
+{
+    Sym *s;
+    check(c->a);
+    s = xcalloc(1, sizeof(Sym));
+    s->kind = SY_CONST;
+    s->name = c->text;
+    s->value = c->a;
+    s->ty = c->ival ? ty_of(type_of_suffix((int)c->ival)) : c->a->ty;
+    if (c->ival && isnum(s->ty) && isnum(c->a->ty))
+        s->value = conv(c->a, s->ty.k);
+    else if (c->ival && s->ty.k != c->a->ty.k)
+        error_at(c->line, "CONST %s: type mismatch", c->text);
+    s->global = (cur == G->main);
+    s->cname = xstrdup("");
+    vec_push(s->global ? &G->globals : &cur->syms, s);
+}
+
+static void check_stmt(Stmt *s)
+{
+    int i;
+    switch (s->kind) {
+    case S_LET:
+        check_lvalue(s->a);
+        check(s->b);
+        if (s->a->ty.k == TY_STR)
+            want_str(s->b);
+        else if (s->a->ty.k == TY_REC) {
+            if (s->b->ty.k != TY_REC || s->b->ty.rec != s->a->ty.rec)
+                error_at(s->line, "type mismatch in the assignment of a %s", tyname(s->a->ty));
+        } else {
+            want_num(s->b);
+            if (isnum(s->b->ty))
+                s->b = conv(s->b, s->a->ty.k);
+        }
+        return;
+    case S_PRINT:
+        for (i = 0; i < s->items.n; i++) {
+            PrintItem *it = s->items.v[i];
+            if (it->e) {
+                check(it->e);
+                if (it->func) {
+                    want_num(it->e);
+                    it->e = conv(it->e, TY_INT);
+                } else if (it->e->ty.k == TY_REC)
+                    error_at(s->line, "a TYPE cannot be printed");
+            }
+        }
+        return;
+    case S_INPUT:
+    case S_LINEINPUT:
+    case S_READ:
+        for (i = 0; i < s->items.n; i++) {
+            Expr *e = s->items.v[i];
+            check_lvalue(e);
+            if (e->ty.k == TY_REC)
+                error_at(s->line, "a TYPE cannot be read");
+            if (s->kind == S_LINEINPUT)
+                want_str(e);
+        }
+        return;
+    case S_IF:
+        check(s->a);
+        want_num(s->a);
+        check_block(&s->body);
+        for (i = 0; i < s->elifs.n; i++)
+            check_stmt(s->elifs.v[i]);
+        check_block(&s->elseb);
+        return;
+    case S_FOR:
+        check_lvalue(s->a);
+        want_num(s->a);
+        check(s->b);
+        check(s->c);
+        want_num(s->b);
+        want_num(s->c);
+        if (isnum(s->a->ty)) {
+            s->b = conv(s->b, s->a->ty.k);
+            s->c = conv(s->c, s->a->ty.k);
+        }
+        if (s->d) {
+            check(s->d);
+            want_num(s->d);
+            if (isnum(s->a->ty))
+                s->d = conv(s->d, s->a->ty.k);
+        }
+        check_block(&s->body);
+        return;
+    case S_WHILE:
+    case S_DO:
+        if (s->a) {
+            check(s->a);
+            want_num(s->a);
+        }
+        check_block(&s->body);
+        return;
+    case S_ONGOTO:
+        check(s->a);
+        want_num(s->a);
+        s->a = conv(s->a, TY_INT);
+        return;
+    case S_SELECT:
+        check(s->a);
+        if (s->a->ty.k == TY_REC)
+            error_at(s->line, "SELECT CASE on a TYPE");
+        for (i = 0; i < s->items.n; i++) {
+            CaseClause *c = s->items.v[i];
+            int j;
+            for (j = 0; j < c->tests.n; j++) {
+                CaseTest *t = c->tests.v[j];
+                Expr **ab[2];
+                int k;
+                ab[0] = &t->a;
+                ab[1] = &t->b;
+                for (k = 0; k < 2; k++) {
+                    if (!*ab[k])
+                        continue;
+                    check(*ab[k]);
+                    if (s->a->ty.k == TY_STR)
+                        want_str(*ab[k]);
+                    else {
+                        want_num(*ab[k]);
+                        if (isnum((*ab[k])->ty))
+                            *ab[k] = conv(*ab[k], s->a->ty.k);
+                    }
+                }
+                if (t->kind == 2 && !(t->op == '=' || t->op == '<' || t->op == '>' || t->op == OP_NE ||
+                                      t->op == OP_LE || t->op == OP_GE))
+                    error_at(s->line, "CASE IS needs a comparison");
+            }
+            check_block(&c->body);
+        }
+        return;
+    case S_DIM:
+    case S_REDIM:
+    case S_SHARED:
+        check_dim(s);
+        return;
+    case S_CONST:
+        for (i = 0; i < s->items.n; i++)
+            check_const(s->items.v[i]);
+        return;
+    case S_ERASE:
+        for (i = 0; i < s->items.n; i++) {
+            Expr *e = s->items.v[i];
+            Sym *sym = lookup(e->text, e->suffix, 1);
+            if (!sym)
+                error_at(s->line, "%s is not an array", e->text);
+            e->sym = sym;
+        }
+        return;
+    case S_CALL: {
+        Proc *p = find_proc(s->text);
+        if (!p) {
+            error_at(s->line, "no SUB named %s", s->text);
+            return;
+        }
+        if (p->is_func)
+            error_at(s->line, "%s is a FUNCTION: use its value", p->name);
+        s->proc = p;
+        check_call_args(NULL, p, &s->items, s->line);
+        return;
+    }
+    case S_EXIT:
+        if ((s->flag == KW_SUB && (cur == G->main || cur->is_func)) ||
+            (s->flag == KW_FUNCTION && !cur->is_func) || (s->flag == KW_DEF && !cur->is_deffn))
+            error_at(s->line, "EXIT %s outside a %s", kw_names[s->flag], kw_names[s->flag]);
+        return;
+    case S_LOCATE:
+    case S_COLOR:
+    case S_CLS:
+    case S_RANDOMIZE:
+    case S_SLEEP:
+    case S_PSET:
+    case S_LINE:
+    case S_CIRCLE:
+    case S_SCREEN: {
+        Expr **es[4];
+        int k;
+        es[0] = &s->a;
+        es[1] = &s->b;
+        es[2] = &s->c;
+        es[3] = &s->d;
+        for (k = 0; k < 4; k++)
+            if (*es[k]) {
+                check(*es[k]);
+                want_num(*es[k]);
+                *es[k] = conv(*es[k], (s->kind == S_RANDOMIZE || s->kind == S_SLEEP) ? TY_SNG : TY_INT);
+            }
+        for (k = 0; k < s->items.n; k++) {
+            check(s->items.v[k]);
+            want_num(s->items.v[k]);
+            s->items.v[k] = conv(s->items.v[k], TY_INT);
+        }
+        return;
+    }
+    case S_SWAP:
+        check_lvalue(s->a);
+        check_lvalue(s->b);
+        if (s->a && s->b && (s->a->ty.k != s->b->ty.k || s->a->ty.rec != s->b->ty.rec))
+            error_at(s->line, "SWAP needs two variables of the same type");
+        return;
+    default:
+        return;
+    }
+}
+
+static void check_block(Vec *b)
+{
+    int i;
+    for (i = 0; i < b->n; i++)
+        check_stmt(b->v[i]);
+}
+
+/* labels: GOTO/GOSUB/RESTORE targets exist in the right procedure */
+static void collect_labels(Vec *b, Vec *labels)
+{
+    int i, j;
+    for (i = 0; i < b->n; i++) {
+        Stmt *s = b->v[i];
+        if (s->kind == S_LABEL) {
+            for (j = 0; j < labels->n; j++)
+                if (strcmp(((Stmt *)labels->v[j])->text, s->text) == 0)
+                    error_at(s->line, "label %s is defined twice", s->text);
+            vec_push(labels, s);
+        }
+        collect_labels(&s->body, labels);
+        collect_labels(&s->elseb, labels);
+        for (j = 0; j < s->elifs.n; j++)
+            collect_labels(&((Stmt *)s->elifs.v[j])->body, labels);
+        if (s->kind == S_SELECT)
+            for (j = 0; j < s->items.n; j++)
+                collect_labels(&((CaseClause *)s->items.v[j])->body, labels);
+    }
+}
+
+static int has_label(Vec *labels, const char *name)
+{
+    int i;
+    for (i = 0; i < labels->n; i++)
+        if (strcmp(((Stmt *)labels->v[i])->text, name) == 0)
+            return 1;
+    return 0;
+}
+
+static Vec main_labels;
+
+static void check_targets(Vec *b, Vec *labels)
+{
+    int i, j;
+    for (i = 0; i < b->n; i++) {
+        Stmt *s = b->v[i];
+        if ((s->kind == S_GOTO || s->kind == S_GOSUB || (s->kind == S_RETURN && s->text)) &&
+            !has_label(labels, s->text))
+            error_at(s->line, "no line or label %s in this %s", s->text, cur == G->main ? "program" : "procedure");
+        if (s->kind == S_RESTORE && s->text && !has_label(&main_labels, s->text))
+            error_at(s->line, "no line or label %s at module level", s->text);
+        if (s->kind == S_ONGOTO)
+            for (j = 0; j < s->targets.n; j++)
+                if (!has_label(labels, s->targets.v[j]))
+                    error_at(s->line, "no line or label %s", (char *)s->targets.v[j]);
+        check_targets(&s->body, labels);
+        check_targets(&s->elseb, labels);
+        for (j = 0; j < s->elifs.n; j++)
+            check_targets(&((Stmt *)s->elifs.v[j])->body, labels);
+        if (s->kind == S_SELECT)
+            for (j = 0; j < s->items.n; j++)
+                check_targets(&((CaseClause *)s->items.v[j])->body, labels);
+    }
+}
+
+static void check_proc(Proc *p)
+{
+    int i;
+    Vec labels = {0};
+    cur = p;
+    p->cname = (p == G->main) ? xstrdup("bas_main") : xprintf("%s_%s", p->is_deffn ? "fn" : "proc", cident(p->name));
+    if (p != G->main) {
+        if (p->is_func) {
+            if (p->ret.k == TY_NONE)
+                p->ret = default_type(p->name, p->suffix);
+            /* syms[0]: the result */
+            Sym *r = xcalloc(1, sizeof(Sym));
+            r->kind = SY_VAR;
+            r->name = p->name;
+            r->ty = p->ret;
+            r->cname = xstrdup("result");
+            vec_push(&p->syms, r);
+        }
+        for (i = 0; i < p->params.n; i++) {
+            Param *pa = p->params.v[i];
+            Sym *s;
+            Type t = pa->ty;
+            if (t.k == TY_NONE)
+                t = default_type(pa->name, pa->suffix);
+            if (t.k == TY_REC) {
+                t.rec = find_rec(pa->recname);
+                if (!t.rec) {
+                    error_at(pa->line, "unknown TYPE %s", pa->recname);
+                    t.k = TY_SNG;
+                }
+            }
+            pa->ty = t;
+            s = new_sym(pa->is_array ? SY_ARRPARAM : SY_PARAM, pa->name, t, 0, pa->line);
+            s->byval = pa->byval;
+            if (pa->ty.k != TY_NONE && (pa->suffix == 0))
+                s->declared = 2;
+            s->cname = xprintf("p%s_%c", cident(pa->name), tychar(t));
+        }
+    }
+    if (p->deffn_expr) {
+        check(p->deffn_expr);
+        if (p->ret.k == TY_STR)
+            want_str(p->deffn_expr);
+        else {
+            want_num(p->deffn_expr);
+            if (isnum(p->deffn_expr->ty))
+                p->deffn_expr = conv(p->deffn_expr, p->ret.k);
+        }
+    }
+    check_block(&p->body);
+    collect_labels(&p->body, &labels);
+    if (p == G->main)
+        main_labels = labels;
+    check_targets(&p->body, &labels);
+}
+
+void sema_program(Program *p)
+{
+    int i;
+    G = p;
+    /* procedures' signatures first (their return types are needed by callers) */
+    for (i = 0; i < p->procs.n; i++) {
+        Proc *pr = p->procs.v[i];
+        int j;
+        if (pr->is_func && pr->ret.k == TY_NONE)
+            pr->ret = default_type(pr->name, pr->suffix);
+        for (j = 0; j < pr->params.n; j++) {
+            Param *pa = pr->params.v[j];
+            if (pa->ty.k == TY_NONE)
+                pa->ty = default_type(pa->name, pa->suffix);
+            else if (pa->ty.k == TY_REC)
+                pa->ty.rec = find_rec(pa->recname);
+        }
+        if (!pr->defined)
+            error_at(pr->line, "%s is declared but never defined", pr->name);
+    }
+    /* module level before the procedures: DIM SHARED and CONST must be known there */
+    {
+        Vec labels = {0};
+        collect_labels(&p->main->body, &labels);
+        main_labels = labels;
+    }
+    check_proc(p->main);
+    for (i = 0; i < p->procs.n; i++)
+        check_proc(p->procs.v[i]);
+}

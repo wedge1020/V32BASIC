@@ -1,0 +1,1489 @@
+/* basrt.c -- the v32basic run-time library.
+ *
+ * Included at the end of every program v32basic writes (see basrt.h), and
+ * compiled with it by v32cc --hosted. Text goes to the v32term 80x24
+ * screen through a cursor of its own (so CSRLIN, POS and LOCATE work);
+ * keys come from a v32kbd keyboard on bas_kbd_port, with gamepad 0 as a
+ * fallback for INKEY$ and the on-screen keyboard for INPUT. */
+
+/* ---- errors ------------------------------------------------------------------ */
+
+static void bas_msg_end(const char *msg);
+
+void bas_error(int code)
+{
+    const char *m;
+    switch (code) {
+    case BAS_ERR_RETURN: m = "RETURN without GOSUB"; break;
+    case BAS_ERR_DATA: m = "Out of DATA"; break;
+    case BAS_ERR_ILLEGAL: m = "Illegal function call"; break;
+    case BAS_ERR_OVERFLOW: m = "Overflow"; break;
+    case BAS_ERR_MEMORY: m = "Out of memory"; break;
+    case BAS_ERR_SUBSCRIPT: m = "Subscript out of range"; break;
+    case BAS_ERR_DIVZERO: m = "Division by zero"; break;
+    case BAS_ERR_STRSPACE: m = "Out of string space"; break;
+    case BAS_ERR_STACK: m = "Out of stack space"; break;
+    default: m = "Run-time error"; break;
+    }
+    bas_msg_end(m);
+}
+
+/* ---- the string scratch area ----------------------------------------------------- */
+
+char bas_tmp[BAS_TMP_WORDS];
+int bas_tmp_top = 0;
+
+static char *bas_talloc(int n)
+{
+    char *p;
+    if (n < 0)
+        n = 0;
+    if (bas_tmp_top + n > BAS_TMP_WORDS)
+        bas_error(BAS_ERR_STRSPACE);
+    p = &bas_tmp[bas_tmp_top];
+    bas_tmp_top += n;
+    return p;
+}
+
+static bstr bas_mk(char *p, int n)
+{
+    bstr r;
+    r.len = n;
+    r.cap = 0;
+    r.p = p;
+    return r;
+}
+
+/* ---- strings ---------------------------------------------------------------- */
+
+void bas_sset(bstr *d, bstr s)
+{
+    if (s.len > d->cap) {
+        int cap = (s.len + 8) & ~7;
+        char *np = (char *)malloc(cap);
+        if (!np)
+            bas_error(BAS_ERR_MEMORY);
+        memcpy(np, s.p, s.len);
+        if (d->cap > 0)
+            free(d->p);
+        d->p = np;
+        d->cap = cap;
+    } else if (s.len > 0 && d->p != s.p)
+        memmove(d->p, s.p, s.len);
+    d->len = s.len;
+}
+
+void bas_sfree(bstr *d)
+{
+    if (d->cap > 0)
+        free(d->p);
+    d->p = 0;
+    d->len = 0;
+    d->cap = 0;
+}
+
+void bas_sswap(bstr *a, bstr *b)
+{
+    bstr t = *a;
+    *a = *b;
+    *b = t;
+}
+
+bstr bas_cat(bstr a, bstr b)
+{
+    char *p = bas_talloc(a.len + b.len);
+    memcpy(p, a.p, a.len);
+    memcpy(p + a.len, b.p, b.len);
+    return bas_mk(p, a.len + b.len);
+}
+
+/* a string expression passed to a by-reference parameter: a copy of its
+ * descriptor in the scratch area, as QBasic passes a copy */
+bstr *bas_sref(bstr s)
+{
+    bstr *d = (bstr *)bas_talloc(sizeof(bstr));
+    *d = s;
+    return d;
+}
+
+int bas_scmp(bstr a, bstr b)
+{
+    int i, n = a.len < b.len ? a.len : b.len;
+    for (i = 0; i < n; i++) {
+        int x = a.p[i] & 255, y = b.p[i] & 255;
+        if (x != y)
+            return x < y ? -1 : 1;
+    }
+    return a.len < b.len ? -1 : (a.len > b.len ? 1 : 0);
+}
+
+/* a string FUNCTION's value, moved down to the caller's mark in the scratch area */
+bstr bas_tret(bstr s, int mark)
+{
+    if (mark + s.len > BAS_TMP_WORDS)
+        bas_error(BAS_ERR_STRSPACE);
+    memmove(&bas_tmp[mark], s.p, s.len);
+    bas_tmp_top = mark + s.len;
+    return bas_mk(&bas_tmp[mark], s.len);
+}
+
+bstr bas_tret_free(bstr *s, int mark)
+{
+    bstr r = bas_tret(*s, mark);
+    bas_sfree(s);
+    return r;
+}
+
+int bas_len(bstr s)
+{
+    return s.len;
+}
+
+int bas_asc(bstr s)
+{
+    if (s.len == 0)
+        bas_error(BAS_ERR_ILLEGAL);
+    return s.p[0] & 255;
+}
+
+static int bas_isdig(int c)
+{
+    return c >= '0' && c <= '9';
+}
+
+/* VAL: leading spaces and spaces inside the number are skipped, as QBasic does */
+float bas_val(bstr s)
+{
+    char buf[64];
+    int i, n = 0, neg = 0;
+    for (i = 0; i < s.len && n < 63; i++)
+        if (s.p[i] != ' ' && s.p[i] != '\t' && s.p[i] != '\n')
+            buf[n++] = s.p[i];
+    buf[n] = 0;
+    if (n >= 2 && buf[0] == '&') {
+        int base = 8, v = 0, c;
+        i = 1;
+        if (buf[1] == 'H' || buf[1] == 'h')
+            base = 16, i = 2;
+        else if (buf[1] == 'O' || buf[1] == 'o')
+            i = 2;
+        for (; buf[i]; i++) {
+            c = buf[i];
+            if (bas_isdig(c))
+                c -= '0';
+            else if (c >= 'a' && c <= 'f')
+                c -= 'a' - 10;
+            else if (c >= 'A' && c <= 'F')
+                c -= 'A' - 10;
+            else
+                break;
+            if (c >= base)
+                break;
+            v = v * base + c;
+        }
+        return (float)v;
+    }
+    {
+        /* sign, digits, point, digits, exponent */
+        float v = 0, scale = 1;
+        int seen = 0, e = 0, eneg = 0;
+        i = 0;
+        if (buf[i] == '-' || buf[i] == '+')
+            neg = (buf[i++] == '-');
+        while (bas_isdig(buf[i])) {
+            v = v * 10 + (buf[i++] - '0');
+            seen = 1;
+        }
+        if (buf[i] == '.') {
+            i++;
+            while (bas_isdig(buf[i])) {
+                scale /= 10;
+                v += (buf[i++] - '0') * scale;
+                seen = 1;
+            }
+        }
+        if (seen && (buf[i] == 'E' || buf[i] == 'e' || buf[i] == 'D' || buf[i] == 'd')) {
+            int j = i + 1;
+            if (buf[j] == '-' || buf[j] == '+')
+                eneg = (buf[j++] == '-');
+            if (bas_isdig(buf[j])) {
+                while (bas_isdig(buf[j]))
+                    e = e * 10 + (buf[j++] - '0');
+                if (e > 60)
+                    e = 60;
+                while (e-- > 0)
+                    v = eneg ? v / 10 : v * 10;
+            }
+        }
+        return neg ? -v : v;
+    }
+}
+
+int bas_instr(int start, bstr a, bstr b)
+{
+    int i, j;
+    if (start < 1)
+        bas_error(BAS_ERR_ILLEGAL);
+    if (start > a.len)
+        return 0;
+    if (b.len == 0)
+        return start;
+    for (i = start - 1; i + b.len <= a.len; i++) {
+        for (j = 0; j < b.len && a.p[i + j] == b.p[j]; j++)
+            ;
+        if (j == b.len)
+            return i + 1;
+    }
+    return 0;
+}
+
+static bstr bas_copy(const char *s, int n)
+{
+    char *p = bas_talloc(n);
+    memcpy(p, s, n);
+    return bas_mk(p, n);
+}
+
+bstr bas_left(bstr s, int n)
+{
+    if (n < 0)
+        bas_error(BAS_ERR_ILLEGAL);
+    if (n > s.len)
+        n = s.len;
+    return bas_copy(s.p, n);
+}
+
+bstr bas_right(bstr s, int n)
+{
+    if (n < 0)
+        bas_error(BAS_ERR_ILLEGAL);
+    if (n > s.len)
+        n = s.len;
+    return bas_copy(s.p + s.len - n, n);
+}
+
+bstr bas_mid(bstr s, int start, int n)
+{
+    if (start < 1)
+        bas_error(BAS_ERR_ILLEGAL);
+    if (start > s.len)
+        return BAS_LIT(0, "");
+    if (n < 0 || n > s.len - start + 1)
+        n = s.len - start + 1;
+    return bas_copy(s.p + start - 1, n);
+}
+
+bstr bas_chr(int c)
+{
+    char *p;
+    if (c < 0 || c > 255)
+        bas_error(BAS_ERR_ILLEGAL);
+    p = bas_talloc(1);
+    p[0] = c;
+    return bas_mk(p, 1);
+}
+
+/* QBasic's number text, without the leading blank: 7 significant digits,
+ * no leading zero before the point, E for exponents */
+static int bas_numtext(float v, char *out)
+{
+    char buf[40];
+    int i = 0, n = 0;
+    if (v == 0) {
+        out[0] = '0';
+        out[1] = 0;
+        return 1;
+    }
+    snprintf(buf, sizeof buf, "%.7g", v);
+    if (buf[0] == '-') {
+        out[n++] = '-';
+        i = 1;
+    }
+    if (buf[i] == '0' && buf[i + 1] == '.')
+        i++;
+    for (; buf[i]; i++)
+        out[n++] = (buf[i] == 'e') ? 'E' : buf[i];
+    out[n] = 0;
+    return n;
+}
+
+bstr bas_str(float v)
+{
+    char buf[48];
+    int n;
+    buf[0] = ' ';
+    n = bas_numtext(v, buf + 1);
+    if (buf[1] == '-')
+        return bas_copy(buf + 1, n);
+    return bas_copy(buf, n + 1);
+}
+
+static int bas_inttext(int v, char *out)
+{
+    char tmp[16];
+    int n = 0, i = 0;
+    unsigned u = (v < 0) ? 0u - (unsigned)v : (unsigned)v;
+    do {
+        tmp[n++] = '0' + (int)(u % 10);
+        u /= 10;
+    } while (u);
+    if (v < 0)
+        out[i++] = '-';
+    while (n)
+        out[i++] = tmp[--n];
+    out[i] = 0;
+    return i;
+}
+
+bstr bas_istr(int v)
+{
+    char buf[20];
+    int n;
+    buf[0] = ' ';
+    n = bas_inttext(v, buf + 1);
+    if (v < 0)
+        return bas_copy(buf + 1, n);
+    return bas_copy(buf, n + 1);
+}
+
+bstr bas_ucase(bstr s)
+{
+    bstr r = bas_copy(s.p, s.len);
+    int i;
+    for (i = 0; i < r.len; i++)
+        if (r.p[i] >= 'a' && r.p[i] <= 'z')
+            r.p[i] -= 32;
+    return r;
+}
+
+bstr bas_lcase(bstr s)
+{
+    bstr r = bas_copy(s.p, s.len);
+    int i;
+    for (i = 0; i < r.len; i++)
+        if (r.p[i] >= 'A' && r.p[i] <= 'Z')
+            r.p[i] += 32;
+    return r;
+}
+
+bstr bas_ltrim(bstr s)
+{
+    int i = 0;
+    while (i < s.len && s.p[i] == ' ')
+        i++;
+    return bas_copy(s.p + i, s.len - i);
+}
+
+bstr bas_rtrim(bstr s)
+{
+    int n = s.len;
+    while (n > 0 && s.p[n - 1] == ' ')
+        n--;
+    return bas_copy(s.p, n);
+}
+
+bstr bas_string(int n, int c)
+{
+    char *p;
+    int i;
+    if (n < 0 || c < 0 || c > 255)
+        bas_error(BAS_ERR_ILLEGAL);
+    p = bas_talloc(n);
+    for (i = 0; i < n; i++)
+        p[i] = c;
+    return bas_mk(p, n);
+}
+
+bstr bas_space(int n)
+{
+    return bas_string(n, ' ');
+}
+
+static bstr bas_radix(int v, int shift)
+{
+    char tmp[16];
+    int n = 0, i;
+    unsigned u = (unsigned)v, mask = (1u << shift) - 1;
+    char *p;
+    do {
+        tmp[n++] = "0123456789ABCDEF"[u & mask];
+        u >>= shift;
+    } while (u);
+    p = bas_talloc(n);
+    for (i = 0; i < n; i++)
+        p[i] = tmp[n - 1 - i];
+    return bas_mk(p, n);
+}
+
+bstr bas_hex(int v)
+{
+    return bas_radix(v, 4);
+}
+
+bstr bas_oct(int v)
+{
+    return bas_radix(v, 3);
+}
+
+/* ---- numbers ---------------------------------------------------------------- */
+
+/* round half to even, as QBasic does */
+int bas_cint(float x)
+{
+    float f = floorf(x), d = x - f;
+    int i = (int)f;
+    if (d > 0.5f || (d == 0.5f && (i & 1)))
+        i++;
+    return i;
+}
+
+int bas_idiv(int a, int b)
+{
+    if (b == 0)
+        bas_error(BAS_ERR_DIVZERO);
+    return a / b;
+}
+
+int bas_mod(int a, int b)
+{
+    if (b == 0)
+        bas_error(BAS_ERR_DIVZERO);
+    return a % b;
+}
+
+float bas_fdiv(float a, float b)
+{
+    if (b == 0)
+        bas_error(BAS_ERR_DIVZERO);
+    return a / b;
+}
+
+float bas_pow(float a, float b)
+{
+    if (b == floorf(b) && b > -64 && b < 64) {
+        int n = (int)b, neg = n < 0;
+        float r = 1, x = a;
+        if (neg)
+            n = -n;
+        while (n) {
+            if (n & 1)
+                r *= x;
+            x *= x;
+            n >>= 1;
+        }
+        return neg ? 1 / r : r;
+    }
+    if (a < 0)
+        bas_error(BAS_ERR_ILLEGAL);
+    return powf(a, b);
+}
+
+int bas_iabs(int a)
+{
+    return a < 0 ? -a : a;
+}
+
+int bas_isgn(int a)
+{
+    return a > 0 ? 1 : (a < 0 ? -1 : 0);
+}
+
+int bas_sgn(float a)
+{
+    return a > 0 ? 1 : (a < 0 ? -1 : 0);
+}
+
+float bas_sqr(float a)
+{
+    if (a < 0)
+        bas_error(BAS_ERR_ILLEGAL);
+    return sqrtf(a);
+}
+
+float bas_log(float a)
+{
+    if (a <= 0)
+        bas_error(BAS_ERR_ILLEGAL);
+    return logf(a);
+}
+
+/* QBasic's generator: a 24-bit linear congruential sequence */
+static int bas_seed = 327680;
+static float bas_last_rnd = 0;
+
+float bas_rnd(float n)
+{
+    if (n < 0) {
+        int k = (int)n;
+        bas_seed = (k ^ (k >> 8) ^ (k << 4)) & 0xFFFFFF;
+    }
+    if (n == 0)
+        return bas_last_rnd;
+    bas_seed = (bas_seed * 0xFD43FD + 0xC39EC3) & 0xFFFFFF;
+    bas_last_rnd = (float)bas_seed / 16777216.0f;
+    return bas_last_rnd;
+}
+
+void bas_randomize(float seed)
+{
+    int k = (int)seed ^ (int)((seed - floorf(seed)) * 65536.0f);
+    bas_seed = ((bas_seed & 0xFF) | ((k & 0xFFFF) << 8)) & 0xFFFFFF;
+}
+
+static int bas_t0, bas_f0;
+
+float bas_timer(void)
+{
+    float t = (float)bas_t0 + (float)(get_frame_counter() - bas_f0) / 60.0f;
+    while (t >= 86400.0f)
+        t -= 86400.0f;
+    return t;
+}
+
+int bas_frames(void)
+{
+    return get_frame_counter();
+}
+
+/* ---- arrays ------------------------------------------------------------------- */
+
+int bas_ix1(bas_arr *a, int i)
+{
+    i -= a->lo[0];
+    if (!a->data || a->ndims != 1 || i < 0 || i >= a->n[0])
+        bas_error(BAS_ERR_SUBSCRIPT);
+    return i;
+}
+
+int bas_ix2(bas_arr *a, int i, int j)
+{
+    i -= a->lo[0];
+    j -= a->lo[1];
+    if (!a->data || a->ndims != 2 || i < 0 || i >= a->n[0] || j < 0 || j >= a->n[1])
+        bas_error(BAS_ERR_SUBSCRIPT);
+    return i * a->n[1] + j;
+}
+
+int bas_ixn(bas_arr *a, int n, ...)
+{
+    va_list ap;
+    int k, ix = 0, i;
+    if (!a->data || a->ndims != n)
+        bas_error(BAS_ERR_SUBSCRIPT);
+    va_start(ap, n);
+    for (k = 0; k < n; k++) {
+        i = va_arg(ap, int) - a->lo[k];
+        if (i < 0 || i >= a->n[k])
+            bas_error(BAS_ERR_SUBSCRIPT);
+        ix = ix * a->n[k] + i;
+    }
+    va_end(ap);
+    return ix;
+}
+
+void bas_erase(bas_arr *a)
+{
+    int i;
+    if (a->data && a->isstr)
+        for (i = 0; i < a->total; i++)
+            bas_sfree(&((bstr *)a->data)[i]);
+    if (a->data)
+        free(a->data);
+    memset(a, 0, sizeof *a);
+}
+
+void bas_dim(bas_arr *a, int isstr, int esz, int nd, ...)
+{
+    va_list ap;
+    int k, total = 1;
+    bas_erase(a);
+    if (nd > BAS_MAXDIMS)
+        bas_error(BAS_ERR_SUBSCRIPT);
+    va_start(ap, nd);
+    for (k = 0; k < nd; k++) {
+        int lo = va_arg(ap, int), hi = va_arg(ap, int);
+        if (hi < lo)
+            bas_error(BAS_ERR_SUBSCRIPT);
+        a->lo[k] = lo;
+        a->n[k] = hi - lo + 1;
+        total *= a->n[k];
+    }
+    va_end(ap);
+    a->ndims = nd;
+    a->esz = esz;
+    a->isstr = isstr;
+    a->total = total;
+    a->data = (char *)calloc(total, esz);
+    if (!a->data)
+        bas_error(BAS_ERR_MEMORY);
+}
+
+/* ---- DATA -------------------------------------------------------------------- */
+
+static int bas_data_pos = 0;
+
+float bas_read_n(void)
+{
+    if (bas_data_pos >= bas_data_count)
+        bas_error(BAS_ERR_DATA);
+    return bas_data_table[bas_data_pos++].num;
+}
+
+bstr bas_read_s(void)
+{
+    const bas_datum *d;
+    if (bas_data_pos >= bas_data_count)
+        bas_error(BAS_ERR_DATA);
+    d = &bas_data_table[bas_data_pos++];
+    return BAS_LIT(d->len, d->text);
+}
+
+void bas_restore(int index)
+{
+    bas_data_pos = index;
+}
+
+/* ---- the screen ----------------------------------------------------------------- */
+
+static int bas_row, bas_col;          /* 0-based cursor */
+static int bas_fg = 7, bas_bg = 0;
+static int bas_attr;
+
+/* the 16 CGA colours, as Vircon32 colours (0xAABBGGRR) */
+static const int bas_cga[16] = {
+    0xFF000000, 0xFFAA0000, 0xFF00AA00, 0xFFAAAA00, 0xFF0000AA, 0xFFAA00AA, 0xFF0055AA, 0xFFAAAAAA,
+    0xFF555555, 0xFFFF5555, 0xFF55FF55, 0xFFFFFF55, 0xFF5555FF, 0xFFFF55FF, 0xFF55FFFF, 0xFFFFFFFF
+};
+
+static void bas_scroll(void)
+{
+    int i;
+    for (i = 0; i < V32TERM_CELLS - V32TERM_COLS; i++)
+        v32term_want[i] = v32term_want[i + V32TERM_COLS];
+    for (i = V32TERM_CELLS - V32TERM_COLS; i < V32TERM_CELLS; i++)
+        v32term_want[i] = ' ' | bas_attr;
+    v32term_dirty_all();
+}
+
+static void bas_newline(void)
+{
+    bas_col = 0;
+    bas_row++;
+    if (bas_row >= V32TERM_ROWS) {
+        bas_scroll();
+        bas_row = V32TERM_ROWS - 1;
+    }
+}
+
+static void bas_putc(int c)
+{
+    c &= 255;
+    if (c == '\n' || c == '\r') {
+        bas_newline();
+        return;
+    }
+    if (bas_col >= V32TERM_COLS)
+        bas_newline();
+    if (c == 7)
+        return;
+    if (c < 32 && c != 17 && c != 18 && c != 19 && c != 20)
+        c = ' ';
+    if (c > 127)
+        c = '?';
+    v32term_set(bas_row, bas_col, c | bas_attr);
+    bas_col++;
+}
+
+static void bas_puts(const char *s)
+{
+    while (*s)
+        bas_putc(*s++);
+}
+
+void bas_ps(bstr s)
+{
+    int i;
+    for (i = 0; i < s.len; i++)
+        bas_putc(s.p[i]);
+}
+
+void bas_pi(int v)
+{
+    char buf[20];
+    bas_inttext(v, buf);
+    if (v >= 0)
+        bas_putc(' ');
+    bas_puts(buf);
+    bas_putc(' ');
+}
+
+void bas_pf(float v)
+{
+    char buf[40];
+    bas_numtext(v, buf);
+    if (buf[0] != '-')
+        bas_putc(' ');
+    bas_puts(buf);
+    bas_putc(' ');
+}
+
+void bas_pcomma(void)
+{
+    int next = (bas_col / 14 + 1) * 14;
+    if (next >= V32TERM_COLS - 1) {
+        bas_newline();
+        return;
+    }
+    while (bas_col < next)
+        bas_putc(' ');
+}
+
+void bas_ptab(int n)
+{
+    n = ((n - 1) % V32TERM_COLS + V32TERM_COLS) % V32TERM_COLS;
+    if (bas_col > n)
+        bas_newline();
+    while (bas_col < n)
+        bas_putc(' ');
+}
+
+void bas_pspc(int n)
+{
+    if (n < 0)
+        n = 0;
+    n %= V32TERM_COLS;
+    while (n-- > 0)
+        bas_putc(' ');
+}
+
+void bas_pend(void)
+{
+    v32term_flush();
+}
+
+void bas_pnl(void)
+{
+    bas_newline();
+    v32term_flush();
+}
+
+int bas_csrlin(void)
+{
+    return bas_row + 1;
+}
+
+int bas_pos(void)
+{
+    return bas_col >= V32TERM_COLS ? V32TERM_COLS : bas_col + 1;
+}
+
+void bas_locate(int hr, int r, int hc, int c)
+{
+    if (hr) {
+        if (r < 1 || r > 25)
+            bas_error(BAS_ERR_ILLEGAL);
+        bas_row = (r > V32TERM_ROWS ? V32TERM_ROWS : r) - 1;
+    }
+    if (hc) {
+        if (c < 1 || c > V32TERM_COLS)
+            bas_error(BAS_ERR_ILLEGAL);
+        bas_col = c - 1;
+    }
+}
+
+static int bas_gfg = 15;
+
+void bas_color(int hf, int f, int hb, int b)
+{
+    if (hf) {
+        if (f < 0 || f > 31)
+            bas_error(BAS_ERR_ILLEGAL);
+        bas_fg = f & 15;
+        bas_gfg = f;
+        bas_attr = V32TERM_INK(bas_fg);
+    }
+    if (hb) {
+        if (b < 0 || b > 15)
+            bas_error(BAS_ERR_ILLEGAL);
+        if (b != bas_bg) {
+            /* one background for the whole screen: v32term draws every
+             * cell on the same paper */
+            bas_bg = b;
+            v32term_paper = bas_cga[b];
+            v32term_redraw();
+        }
+    }
+}
+
+void bas_cls(void)
+{
+    int i;
+    for (i = 0; i < V32TERM_CELLS; i++)
+        v32term_want[i] = ' ';
+    clear_screen(v32term_paper);
+    v32term_redraw();
+    v32term_flush();
+    bas_row = bas_col = 0;
+}
+
+/* ---- keyboard ----------------------------------------------------------------- */
+
+/* A v32kbd keyboard on a gamepad port, read as v32cxx's v32::Keyboard does:
+ * the 11 gamepad controls are bits; Left|Right are a strobe that alternates
+ * per event, Up = pressed, Down = released, and the key code is bits 4-10. */
+static int bas_kbd_port = 1;
+static int kb_conn, kb_side, kb_page, kb_page_frame, kb_caps, kb_frame = -1;
+static char kb_held[128];
+#define BAS_KQ 64
+static int kb_q[BAS_KQ];
+static int kb_qhead, kb_qn;
+/* gamepad 0 as a fallback for INKEY$ */
+static int gp_prev[11];
+static int rep_key, rep_frame;          /* typematic repeat of a held arrow */
+
+/* keys in the queue: a character, or 256 + an extended code (CHR$(0) + CHR$(code)) */
+static void kb_push(int k)
+{
+    if (kb_qn < BAS_KQ) {
+        kb_q[(kb_qhead + kb_qn) % BAS_KQ] = k;
+        kb_qn++;
+    }
+}
+
+static int kb_pop(void)
+{
+    int k;
+    if (kb_qn == 0)
+        return 0;
+    k = kb_q[kb_qhead];
+    kb_qhead = (kb_qhead + 1) % BAS_KQ;
+    kb_qn--;
+    return k;
+}
+
+static int kb_symbol(int key)
+{
+    int shift = kb_held[6] || kb_held[7];
+    if (key >= 'a' && key <= 'z')
+        return (shift != kb_caps) ? key - 32 : key;
+    if (!shift)
+        return key;
+    switch (key) {
+    case '1': return '!';
+    case '2': return '@';
+    case '3': return '#';
+    case '4': return '$';
+    case '5': return '%';
+    case '6': return '^';
+    case '7': return '&';
+    case '8': return '*';
+    case '9': return '(';
+    case '0': return ')';
+    case '-': return '_';
+    case '=': return '+';
+    case '[': return '{';
+    case ']': return '}';
+    case '\\': return '|';
+    case ';': return ':';
+    case '\'': return '"';
+    case ',': return '<';
+    case '.': return '>';
+    case '/': return '?';
+    case '`': return '~';
+    }
+    return key;
+}
+
+/* a device key code as what INKEY$ returns; 0 = nothing (shift, ctrl...) */
+static int kb_translate(int key)
+{
+    switch (key) {
+    case 1: return 256 + 'H';
+    case 2: return 256 + 'P';
+    case 3: return 256 + 'K';
+    case 4: return 256 + 'M';
+    case 8: return 8;
+    case 9: return 9;
+    case 13: return 13;
+    case 27: return 27;
+    case 127: return 256 + 'S';
+    }
+    if (key >= 14 && key <= 23)
+        return 256 + 59 + (key - 14);   /* F1..F10 */
+    if (key == 24 || key == 25)
+        return 256 + 133 + (key - 24);  /* F11, F12 */
+    if (key >= 32 && key < 127)
+        return kb_symbol(key);
+    return 0;
+}
+
+static int bas_read_pad(int port, int *bits)
+{
+    int conn;
+    select_gamepad(port);
+    conn = gamepad_is_connected();
+    if (conn) {
+        bits[0] = gamepad_left() > 0;
+        bits[1] = gamepad_right() > 0;
+        bits[2] = gamepad_up() > 0;
+        bits[3] = gamepad_down() > 0;
+        bits[4] = gamepad_button_start() > 0;
+        bits[5] = gamepad_button_a() > 0;
+        bits[6] = gamepad_button_b() > 0;
+        bits[7] = gamepad_button_x() > 0;
+        bits[8] = gamepad_button_y() > 0;
+        bits[9] = gamepad_button_l() > 0;
+        bits[10] = gamepad_button_r() > 0;
+    }
+    select_gamepad(0);
+    return conn;
+}
+
+static void kb_probe(void)
+{
+    int bits[11], raw = 0, i, side, key, was, frame = get_frame_counter();
+    if (frame == kb_frame)
+        return;
+    kb_frame = frame;
+    if (bas_kbd_port > 0) {
+        was = kb_conn;
+        for (i = 0; i < 11; i++)
+            bits[i] = 0;
+        kb_conn = bas_read_pad(bas_kbd_port, bits);
+        if (kb_conn) {
+            for (i = 0; i < 11; i++)
+                raw |= bits[i] << i;
+            if (!was) {
+                kb_side = 0;
+                kb_page = 0;
+            }
+            side = raw & 3;
+            if (side != 0 && side != kb_side) {
+                kb_side = side;
+                key = (raw >> 4) & 127;
+                if (kb_page) {
+                    if (frame - kb_page_frame <= 30) {
+                        int ch = kb_page == 30 ? key + 128 : key;
+                        if (ch > 0)
+                            kb_push(ch > 127 ? '?' : ch);
+                        key = -1;
+                    }
+                    kb_page = 0;
+                }
+                if (key == 30 || key == 31) {
+                    kb_page = key;
+                    kb_page_frame = frame;
+                } else if (key > 0) {
+                    int pressed = (raw & 4) != 0;
+                    kb_held[key] = pressed;
+                    if (pressed) {
+                        int k;
+                        if (key == 5)
+                            kb_caps = !kb_caps;
+                        k = kb_translate(key);
+                        if (k)
+                            kb_push(k);
+                        if (key >= 1 && key <= 4) {
+                            rep_key = key;
+                            rep_frame = frame;
+                        }
+                    }
+                }
+            }
+            if (rep_key && kb_held[rep_key] && frame - rep_frame > 20 && ((frame - rep_frame) & 3) == 0 &&
+                kb_qn == 0)
+                kb_push(kb_translate(rep_key));
+        }
+    }
+    /* gamepad 0: the d-pad as arrow keys, A and START as Enter, B as Escape, X as Space */
+    if (bas_kbd_port != 0) {
+        static const int map[11] = {256 + 'K', 256 + 'M', 256 + 'H', 256 + 'P', 13, 13, 27, ' ', 0, 0, 0};
+        int now[11];
+        for (i = 0; i < 11; i++)
+            now[i] = 0;
+        if (bas_read_pad(0, now)) {
+            for (i = 0; i < 11; i++) {
+                if (now[i] && !gp_prev[i] && map[i]) {
+                    kb_push(map[i]);
+                    if (i < 4) {
+                        rep_key = 100 + i;
+                        rep_frame = frame;
+                    }
+                }
+                gp_prev[i] = now[i];
+            }
+            if (rep_key >= 100 && now[rep_key - 100] && frame - rep_frame > 20 && ((frame - rep_frame) & 3) == 0 &&
+                kb_qn == 0)
+                kb_push(map[rep_key - 100]);
+        }
+    }
+}
+
+bstr bas_inkey(void)
+{
+    int k;
+    kb_probe();
+    if (kb_qn == 0) {
+        /* nothing waiting: show the screen and give the frame back */
+        v32term_flush();
+        end_frame();
+        kb_probe();
+    }
+    k = kb_pop();
+    if (k == 0)
+        return BAS_LIT(0, "");
+    if (k >= 256) {
+        char *p = bas_talloc(2);
+        p[0] = 0;
+        p[1] = k - 256;
+        return bas_mk(p, 2);
+    }
+    return bas_chr(k);
+}
+
+int bas_keydown(int key)
+{
+    kb_probe();
+    if (key >= 'A' && key <= 'Z')
+        key += 32;
+    if (key <= 0 || key >= 128)
+        return 0;
+    return kb_held[key] ? -1 : 0;
+}
+
+int bas_pad(int button, int port)
+{
+    int bits[11], i, b;
+    static const int order[11] = {0, 1, 2, 3, 5, 6, 7, 8, 9, 10, 4};   /* V32PAD numbering -> read order */
+    if (button < 0 || button > 10 || port < 0 || port > 3)
+        bas_error(BAS_ERR_ILLEGAL);
+    for (i = 0; i < 11; i++)
+        bits[i] = 0;
+    if (!bas_read_pad(port, bits))
+        return 0;
+    b = order[button];
+    return bits[b] ? -1 : 0;
+}
+
+/* one key for a line of input: the keyboard when it is plugged in, else the on-screen keyboard */
+static int bas_getkey_line(void)
+{
+    int k;
+    kb_probe();
+    if (bas_kbd_port > 0 && kb_conn) {
+        for (;;) {
+            k = kb_pop();
+            if (k)
+                return k >= 256 ? 0 : k;
+            v32term_flush();
+            end_frame();
+            kb_probe();
+        }
+    }
+    k = v32osk_getkey();
+    if (k == '\n')
+        k = 13;
+    return k;
+}
+
+/* ---- INPUT -------------------------------------------------------------------- */
+
+static char bas_line_buf[256];
+static int bas_line_len;
+static int bas_fld_start[64], bas_fld_len[64], bas_nfld;
+
+static void bas_readline(void)
+{
+    int n = 0, k;
+    for (;;) {
+        /* a cursor */
+        if (bas_col < V32TERM_COLS)
+            v32term_set(bas_row, bas_col, '_' | bas_attr);
+        v32term_flush();
+        k = bas_getkey_line();
+        if (bas_col < V32TERM_COLS)
+            v32term_set(bas_row, bas_col, ' ' | bas_attr);
+        if (k == 13 || k == 27 && n == 0)
+            break;
+        if (k == 8 || k == 127) {
+            if (n > 0) {
+                n--;
+                if (bas_col == 0 && bas_row > 0) {
+                    bas_row--;
+                    bas_col = V32TERM_COLS;
+                }
+                bas_col--;
+                v32term_set(bas_row, bas_col, ' ' | bas_attr);
+            }
+            continue;
+        }
+        if (k == 27) {
+            while (n > 0) {
+                n--;
+                bas_col--;
+                v32term_set(bas_row, bas_col, ' ' | bas_attr);
+            }
+            continue;
+        }
+        if (k < 32 || k > 126 || n >= 255)
+            continue;
+        bas_line_buf[n++] = k;
+        bas_putc(k);
+    }
+    bas_line_len = n;
+    bas_newline();
+    v32term_flush();
+}
+
+/* splits the line at commas outside quotes; checks each field against types ('s' 'n') */
+static int bas_split(const char *types)
+{
+    int i = 0, want = (int)strlen(types);
+    bas_nfld = 0;
+    for (;;) {
+        int start, len, quoted = 0;
+        while (i < bas_line_len && bas_line_buf[i] == ' ')
+            i++;
+        if (i < bas_line_len && bas_line_buf[i] == '"' && types[bas_nfld < want ? bas_nfld : 0] == 's') {
+            quoted = 1;
+            start = ++i;
+            while (i < bas_line_len && bas_line_buf[i] != '"')
+                i++;
+            len = i - start;
+            if (i < bas_line_len)
+                i++;
+            while (i < bas_line_len && bas_line_buf[i] == ' ')
+                i++;
+            if (i < bas_line_len && bas_line_buf[i] != ',')
+                return 0;
+        } else {
+            start = i;
+            while (i < bas_line_len && bas_line_buf[i] != ',')
+                i++;
+            len = i - start;
+            while (len > 0 && bas_line_buf[start + len - 1] == ' ')
+                len--;
+        }
+        if (bas_nfld >= 64 || bas_nfld >= want)
+            return 0;
+        bas_fld_start[bas_nfld] = start;
+        bas_fld_len[bas_nfld] = len;
+        if (types[bas_nfld] == 'n' && !quoted) {
+            /* a number, all of it */
+            int j = start, end = start + len, digits = 0;
+            if (j < end && (bas_line_buf[j] == '-' || bas_line_buf[j] == '+'))
+                j++;
+            if (j + 1 < end && bas_line_buf[j] == '&') {
+                j = end;
+                digits = 1;
+            }
+            while (j < end && bas_isdig(bas_line_buf[j]))
+                j++, digits = 1;
+            if (j < end && bas_line_buf[j] == '.')
+                for (j++; j < end && bas_isdig(bas_line_buf[j]); j++)
+                    digits = 1;
+            if (digits && j < end && (bas_line_buf[j] == 'E' || bas_line_buf[j] == 'e' || bas_line_buf[j] == 'D' ||
+                                      bas_line_buf[j] == 'd')) {
+                j++;
+                if (j < end && (bas_line_buf[j] == '-' || bas_line_buf[j] == '+'))
+                    j++;
+                while (j < end && bas_isdig(bas_line_buf[j]))
+                    j++;
+            }
+            if (j != end || (len > 0 && !digits))
+                return 0;
+        } else if (types[bas_nfld] == 'n')
+            return 0;
+        bas_nfld++;
+        if (i >= bas_line_len)
+            break;
+        i++;    /* the comma */
+    }
+    return bas_nfld == want;
+}
+
+void bas_input(bstr prompt, int has, int noq, const char *types)
+{
+    for (;;) {
+        if (has)
+            bas_ps(prompt);
+        if (!has || !noq)
+            bas_puts("? ");
+        bas_readline();
+        if (bas_split(types))
+            return;
+        bas_puts("Redo from start");
+        bas_newline();
+    }
+}
+
+void bas_lineinput(bstr prompt, int has)
+{
+    if (has)
+        bas_ps(prompt);
+    bas_readline();
+    bas_nfld = 1;
+    bas_fld_start[0] = 0;
+    bas_fld_len[0] = bas_line_len;
+}
+
+bstr bas_in_s(int i)
+{
+    return bas_mk(bas_line_buf + bas_fld_start[i], bas_fld_len[i]);
+}
+
+float bas_in_n(int i)
+{
+    return bas_val(bas_in_s(i));
+}
+
+/* ---- waiting --------------------------------------------------------------------- */
+
+static int bas_any_key(void)
+{
+    kb_probe();
+    return kb_pop() != 0;
+}
+
+void bas_sleep(float s)
+{
+    int frames = s > 0 ? (int)(s * 60.0f) : -1;
+    v32term_flush();
+    kb_probe();
+    kb_qn = 0;
+    for (;;) {
+        end_frame();
+        if (bas_any_key())
+            return;
+        if (frames > 0 && --frames == 0)
+            return;
+    }
+}
+
+void bas_vsync(void)
+{
+    v32term_flush();
+    end_frame();
+}
+
+void bas_beep(void)
+{
+    play_sound(-1);
+}
+
+/* ---- graphics --------------------------------------------------------------- */
+
+#define BAS_REG_PIX 1200        /* clear of v32term's regions (256..1150) */
+
+static float g_scale = 1, g_offx = 0, g_offy = 0;
+static int g_lastx, g_lasty, g_mode;
+
+static int bas_gpu_room(void)
+{
+    asm { "in R0, GPU_RemainingPixels" }
+}
+
+static int bas_region_min_x(void)
+{
+    asm { "in R0, GPU_RegionMinX" }
+}
+
+static int bas_region_min_y(void)
+{
+    asm { "in R0, GPU_RegionMinY" }
+}
+
+static int bas_gcolor(int c)
+{
+    if (c >= 0 && c < 16)
+        return bas_cga[c];
+    /* other indexes: a fixed 3-3-2 colour cube */
+    return (int)(0xFF000000 | (((c & 3) * 85) << 16) | ((((c >> 2) & 7) * 36) << 8) | (((c >> 5) & 7) * 36));
+}
+
+void bas_screen(int mode)
+{
+    int w = 640, h = 360;
+    float sx, sy;
+    g_mode = mode;
+    switch (mode) {
+    case 1: case 7: case 13: w = 320; h = 200; break;
+    case 2: case 8: w = 640; h = 200; break;
+    case 9: case 10: w = 640; h = 350; break;
+    case 11: case 12: w = 640; h = 480; break;
+    }
+    sx = 640.0f / w;
+    sy = 360.0f / h;
+    g_scale = sx < sy ? sx : sy;
+    g_offx = (640 - w * g_scale) / 2;
+    g_offy = (360 - h * g_scale) / 2;
+    bas_gfg = (mode == 0) ? bas_fg : 15;
+}
+
+static void g_room(void)
+{
+    if (bas_gpu_room() < 4000) {
+        v32term_flush();
+        end_frame();
+    }
+}
+
+static void g_rect(float x1, float y1, float x2, float y2, int col)
+{
+    float t;
+    if (x2 < x1)
+        t = x1, x1 = x2, x2 = t;
+    if (y2 < y1)
+        t = y1, y1 = y2, y2 = t;
+    g_room();
+    select_texture(-1);
+    select_region(BAS_REG_PIX);
+    set_multiply_color(col);
+    set_drawing_scale((x2 - x1 + 1) * g_scale, (y2 - y1 + 1) * g_scale);
+    draw_region_zoomed_at((int)(g_offx + x1 * g_scale), (int)(g_offy + y1 * g_scale));
+    set_drawing_scale(1, 1);
+    set_multiply_color(0xFFFFFFFF);
+}
+
+static void g_seg(float x1, float y1, float x2, float y2, int col)
+{
+    float dx, dy, len;
+    if (x1 == x2 || y1 == y2) {
+        g_rect(x1, y1, x2, y2, col);
+        return;
+    }
+    dx = (x2 - x1) * g_scale;
+    dy = (y2 - y1) * g_scale;
+    len = sqrtf(dx * dx + dy * dy);
+    g_room();
+    select_texture(-1);
+    select_region(BAS_REG_PIX);
+    set_multiply_color(col);
+    set_drawing_scale(len + g_scale, g_scale);
+    set_drawing_angle(atan2f(dy, dx));
+    draw_region_rotozoomed_at((int)(g_offx + x1 * g_scale), (int)(g_offy + y1 * g_scale));
+    set_drawing_angle(0);
+    set_drawing_scale(1, 1);
+    set_multiply_color(0xFFFFFFFF);
+}
+
+void bas_pset(int x, int y, int hc, int c, int preset)
+{
+    int col = hc ? c : (preset ? bas_bg : bas_gfg);
+    g_rect(x, y, x, y, bas_gcolor(col));
+    g_lastx = x;
+    g_lasty = y;
+}
+
+void bas_line(int h1, int x1, int y1, int x2, int y2, int hc, int c, int box)
+{
+    int col = bas_gcolor(hc ? c : bas_gfg);
+    if (!h1) {
+        x1 = g_lastx;
+        y1 = g_lasty;
+    }
+    if (box == 2)
+        g_rect(x1, y1, x2, y2, col);
+    else if (box == 1) {
+        g_rect(x1, y1, x2, y1, col);
+        g_rect(x1, y2, x2, y2, col);
+        g_rect(x1, y1, x1, y2, col);
+        g_rect(x2, y1, x2, y2, col);
+    } else
+        g_seg(x1, y1, x2, y2, col);
+    g_lastx = x2;
+    g_lasty = y2;
+}
+
+void bas_circle(int x, int y, int r, int hc, int c)
+{
+    int col = bas_gcolor(hc ? c : bas_gfg);
+    int i, n = (int)(r * g_scale);
+    float px, py;
+    if (n < 12)
+        n = 12;
+    if (n > 64)
+        n = 64;
+    px = x + (float)r;
+    py = y;
+    for (i = 1; i <= n; i++) {
+        float a = 6.2831853f * i / n;
+        float qx = x + r * cosf(a), qy = y + r * sinf(a);
+        g_seg(px, py, qx, qy, col);
+        px = qx;
+        py = qy;
+    }
+    g_lastx = x;
+    g_lasty = y;
+}
+
+/* ---- start and end --------------------------------------------------------------- */
+
+void bas_init(int kbd_port)
+{
+    int i, x, y;
+    v32_exit_prompt = 0;
+    v32term_init();
+    for (i = 0; i < 16; i++)
+        v32term_palette[i] = bas_cga[i];
+    v32term_paper = bas_cga[0];
+    bas_attr = V32TERM_INK(7);
+    for (i = 0; i < V32TERM_CELLS; i++)
+        v32term_want[i] = ' ';
+    clear_screen(v32term_paper);
+    v32term_redraw();
+    /* a one-pixel region of the solid block (BIOS character 20), for graphics */
+    select_texture(-1);
+    select_region(20);
+    x = bas_region_min_x();
+    y = bas_region_min_y();
+    select_region(BAS_REG_PIX);
+    define_region(x + 1, y + 1, x + 1, y + 1, x + 1, y + 1);
+    bas_screen(0);
+    bas_kbd_port = kbd_port;
+    bas_t0 = get_time();
+    bas_f0 = get_frame_counter();
+    kb_probe();
+    kb_qn = 0;
+}
+
+static void bas_wait_end(void)
+{
+    v32term_flush();
+    kb_probe();
+    kb_qn = 0;
+    for (;;) {
+        int b[11];
+        end_frame();
+        if (bas_any_key())
+            break;
+        b[4] = 0;
+        if (bas_read_pad(0, b) && b[4])
+            break;
+    }
+    end_frame();
+    v32_restart();
+}
+
+void bas_end(void)
+{
+    int a = bas_attr;
+    if (bas_col > 0)
+        bas_newline();
+    bas_attr = V32TERM_INK(14);
+    bas_puts("Press any key to continue");
+    bas_attr = a;
+    bas_wait_end();
+}
+
+static void bas_msg_end(const char *msg)
+{
+    if (bas_col > 0)
+        bas_newline();
+    bas_attr = V32TERM_INK(12);
+    bas_puts(msg);
+    bas_newline();
+    bas_attr = V32TERM_INK(14);
+    bas_puts("Press any key to continue");
+    bas_wait_end();
+}

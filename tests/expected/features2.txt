@@ -1,0 +1,19 @@
+while 6
+exit for at 8
+one two many many
+do 3
+counter 6
+second 2
+first 1
+ 1             2             3
+a        b   c
+-1.5  1E+10  .000123  100000  1234567  1.234568E+07  .6666667
+ 2 -3 -1  1  2  4 -3 -2
+-1  0 -1  1  7  6
+ 3 -1  4  3  255  123
+abab xxx  |hi|
+ello  5  FFFFFFFF "
+a..q
+redim 9  0
+end
+Press any key to continue

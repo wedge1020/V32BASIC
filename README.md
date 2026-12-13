@@ -1,2 +1,71 @@
-# V32BASIC
-Vircon32 BASIC transpiler
+# v32basic
+
+A QBasic-style BASIC for the Vircon32 console. `v32basic` translates a `.bas` program to C,
+and v32cc (`--hosted`) and v32as take it the rest of the way. Old numbered listings
+(`10 PRINT`, `GOTO 100`, `GOSUB`, `DATA`) and structured QBasic programs (`SUB`, `FUNCTION`,
+`TYPE`, `SELECT CASE`, `DO...LOOP`) both run. Text goes to an 80x24 screen; `INPUT`,
+`LINE INPUT` and `INKEY$` read a v32kbd keyboard, with gamepad 0 and the on-screen keyboard
+as fallbacks.
+
+Version: `20261213-dev` (a pilot: see "Status" below).
+
+```sh
+make                                     # bin/v32basic
+bin/v32basic hello.bas                   # hello.c
+bin/v32basic hello.bas -o hello.vbin     # runs v32cc --hosted and v32as too
+packrom ...                              # wrap the .vbin in a cartridge, as for any v32cc program
+make check                               # tests/run.sh: needs v32cc, v32as, v32sim
+```
+
+```basic
+10 INPUT "What is your name"; N$
+20 PRINT "Hello, "; N$
+30 FOR I = 1 TO 3: PRINT I;: NEXT I
+40 END
+```
+
+## How it fits the toolchain
+
+| step | tool | what |
+|---|---|---|
+| 1 | `v32basic` | `.bas` -> `.c` (one translation unit: the program, then `#include "basrt.c"`) |
+| 2 | `v32cc --hosted -I lib/v32basic` | `.c` -> `.asm` (the C library's malloc/free hold the strings) |
+| 3 | `v32as` | `.asm` -> `.vbin` |
+| 4 | `packrom` | `.vbin` -> `.v32` cartridge |
+
+`-o x.asm` or `-o x.vbin` runs steps 2 and 3 for you (v32cc and v32as from `$V32CC`/`$V32AS`,
+beside `v32basic`, or `PATH`). With `-g`, `#line` markers carry the BASIC line numbers into
+v32cc's `;@src` debug lines, so v32sim and v32prof report `prog.bas:LINE`.
+
+## Costs that are opt-in or opt-out
+
+As in v32c++ and v32lua, the run time stays small and the expensive parts are switches:
+
+- Array subscripts are checked by default (`Subscript out of range`); `--no-bounds-check`
+  indexes directly, about 3x faster on array-heavy loops.
+- There is no garbage collector. A string variable owns one malloc'd buffer that is reused
+  when the new value fits; string temporaries live in a scratch area (`--tmp-words`, default
+  16384 words) that each statement resets, so nothing leaks and nothing needs collecting.
+- `GOSUB` nesting per procedure is `--gosub-depth` (default 64) words of stack.
+- `INKEY$` with nothing waiting ends the frame (so a polling loop runs at 60 Hz and does not
+  burn the CPU budget); `VSYNC` (an extension) ends a frame explicitly.
+
+## Status
+
+A pilot: the subset in [docs/USAGE.md](docs/USAGE.md) works end to end and is tested in
+v32sim (`make check`). Not there yet: `PRINT USING`, files (`OPEN`/`PRINT #`), `ON ERROR`,
+`STATIC` variables and `SUB ... STATIC`, fixed-length strings (`STRING * n`), `DEF SEG`/`PEEK`/
+`POKE`, `PLAY`/`SOUND`, `VIEW`/`WINDOW`/`PAINT`/`DRAW`/`GET`/`PUT`, `LBOUND`/`UBOUND`,
+CIRCLE arcs. See the end of docs/USAGE.md for the differences from QBasic.
+
+## Layout
+
+```
+src/            lex.c parse.c sema.c emit.c main.c util.c   (the translator, C99)
+inc/v32basic.h  shared declarations
+lib/v32basic/   basrt.h basrt.c                             (the run time, compiled by v32cc)
+samples/        classic.bas (numbered listing), guess.bas (+ guess.keys), shapes.bas (graphics)
+tests/          run.sh, feature tests, expected screens, mkcart.py
+docs/USAGE.md   the dialect
+man/man1/       v32basic.1
+```
