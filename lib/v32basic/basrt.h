@@ -177,6 +177,11 @@ void bas_screen(int mode);
 void bas_pset(int x, int y, int hc, int c, int preset);
 void bas_line(int h1, int x1, int y1, int x2, int y2, int hc, int c, int box);
 void bas_circle(int x, int y, int r, int hc, int c);
+int  bas_gcolor(int c);
+#define bas_rgb(r, g, b) ((int)(0xFF000000 | (((b) & 255) << 16) | (((g) & 255) << 8) | ((r) & 255)))
+#define bas_rgba(r, g, b, a) ((int)((((a) & 255) << 24) | (((b) & 255) << 16) | (((g) & 255) << 8) | ((r) & 255)))
+void bas_spritedef(int n, int tex, int x1, int y1, int x2, int y2, int hh, int hx, int hy);
+void bas_sprite(int n, float x, float y, int hsx, float sx, int hsy, float sy, int ha, float angle, int ht, int tint);
 
 /* DATA */
 float bas_read_n(void);

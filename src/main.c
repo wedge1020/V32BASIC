@@ -30,6 +30,8 @@ static void usage(FILE *f)
           "  --cc=PATH          v32cc to run (default: $V32CC, beside v32basic, or PATH)\n"
           "  --as=PATH          v32as to run (default: $V32AS, beside v32basic, or PATH)\n"
           "  --cc-opt=OPT       pass OPT to v32cc (repeatable)\n"
+          "  --rom-xml=FILE     with .asm or .vbin output: have v32cc write packrom's ROM\n"
+          "                     definition (title, version, TEXTURE files) to FILE\n"
           "\n"
           "Run-time options (costs that are off unless asked for are marked):\n"
           "  --bounds-check     check array subscripts (the default)\n"
@@ -154,9 +156,39 @@ static int run(char **argv)
     return WIFEXITED(st) ? WEXITSTATUS(st) : 1;
 }
 
+/* the folder of a path, resolved; NULL if it cannot be */
+static char *real_dir(const char *path)
+{
+    const char *slash = strrchr(path, '/');
+    char *d = slash ? xprintf("%.*s", (int)(slash - path) + (slash == path), path) : xstrdup(".");
+    char *r = realpath(d, NULL);
+    free(d);
+    return r;
+}
+
+/* TEXTURE("file") names a file beside the program; v32cc looks for it beside the C file.
+ * Where the two folders differ, make the name absolute. */
+static void texture_paths(Program *prog, const char *in, const char *cfile)
+{
+    char *din, *dc;
+    int i;
+    if (!prog->textures.n)
+        return;
+    din = real_dir(in);
+    dc = real_dir(cfile);
+    if (din && dc && strcmp(din, dc) != 0)
+        for (i = 0; i < prog->textures.n; i++) {
+            char *t = prog->textures.v[i];
+            if (t[0] != '/')
+                prog->textures.v[i] = xprintf("%s/%s", din, t);
+        }
+    free(din);
+    free(dc);
+}
+
 int main(int argc, char **argv)
 {
-    const char *in = NULL, *out = NULL, *cc = NULL, *as = NULL;
+    const char *in = NULL, *out = NULL, *cc = NULL, *as = NULL, *romxml = NULL;
     Vec ccopts = {0};
     EmitOpts o;
     int i, debug = 0, keep_c = 0, no_markers = 0;
@@ -205,7 +237,11 @@ int main(int argc, char **argv)
             cc = a + 5;
         else if (!strncmp(a, "--as=", 5))
             as = a + 5;
-        else if (!strncmp(a, "--cc-opt=", 9))
+        else if (!strncmp(a, "--rom-xml=", 10)) {
+            romxml = a + 10;
+            if (!*romxml)
+                fatal("--rom-xml needs a file name: --rom-xml=game.xml");
+        } else if (!strncmp(a, "--cc-opt=", 9))
             vec_push(&ccopts, (void *)(a + 9));
         else if (!strcmp(a, "-Werror"))
             g_warn_error = 1;
@@ -234,6 +270,8 @@ int main(int argc, char **argv)
     want_asm = want_vbin || ends_with(out, ".asm");
     if (!want_asm && !ends_with(out, ".c"))
         fatal("the output must end in .c, .asm or .vbin: %s", out);
+    if (romxml && !want_asm)
+        fatal("--rom-xml needs .asm or .vbin output (with .c output, give v32cc --rom-xml yourself)");
     if (no_markers)
         o.line_markers = 0;
     else if (want_asm && !debug)
@@ -256,6 +294,7 @@ int main(int argc, char **argv)
         return 1;
 
     cfile = want_asm ? replace_ext(out, ".c") : xstrdup(out);
+    texture_paths(prog, in, cfile);
     f = fopen(cfile, "w");
     if (!f)
         fatal("cannot write %s", cfile);
@@ -280,6 +319,11 @@ int main(int argc, char **argv)
         args[n++] = rt;
         if (debug)
             args[n++] = "-g";
+        if (romxml) {
+            args[n++] = "--rom-xml";
+            args[n++] = (char *)romxml;
+            args[n++] = "--no-build-scripts";
+        }
         for (k = 0; k < ccopts.n && n < 56; k++)
             args[n++] = ccopts.v[k];
         args[n++] = cfile;

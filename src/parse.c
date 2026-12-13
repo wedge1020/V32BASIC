@@ -1215,6 +1215,53 @@ static Stmt *statement(P *p)
             return s;
         case KW_BEEP:
             return new_stmt(p, S_BEEP, line);
+        case KW_SPRITEDEF: {    /* SPRITEDEF n, texture, (x1, y1)-(x2, y2) [, (hotx, hoty)] */
+            Expr *x1, *y1, *x2, *y2;
+            s = new_stmt(p, S_SPRITEDEF, line);
+            s->a = expr(p);
+            expectop(p, ',');
+            s->b = expr(p);
+            expectop(p, ',');
+            coord(p, &x1, &y1);
+            expectop(p, '-');
+            coord(p, &x2, &y2);
+            vec_push(&s->items, x1);
+            vec_push(&s->items, y1);
+            vec_push(&s->items, x2);
+            vec_push(&s->items, y2);
+            if (acceptop(p, ',')) {
+                if (!isop(p, '(')) {
+                    error_at(line, "SPRITEDEF: write the hotspot as (x, y), from the sprite's top left corner");
+                    sync_stmt(p);
+                    return s;
+                }
+                coord(p, &x1, &y1);
+                vec_push(&s->items, x1);
+                vec_push(&s->items, y1);
+                s->has[0] = 1;
+            }
+            return s;
+        }
+        case KW_SPRITE: {       /* SPRITE n, (x, y) [, [scalex] [, [scaley] [, [angle] [, tint]]]] */
+            int k;
+            s = new_stmt(p, S_SPRITE, line);
+            s->a = expr(p);
+            expectop(p, ',');
+            coord(p, &s->b, &s->c);
+            for (k = 0; k < 4 && acceptop(p, ','); k++) {
+                Expr *e = NULL;
+                if (!at_end(p) && !isop(p, ',') && !iskw(p, KW_ELSE)) {
+                    e = expr(p);
+                    s->has[k] = 1;
+                }
+                vec_push(&s->items, e);
+            }
+            if (isop(p, ',')) {
+                error_at(line, "SPRITE takes at most: number, (x, y), scale x, scale y, angle, tint");
+                sync_stmt(p);
+            }
+            return s;
+        }
         case KW_POKE:
             s = new_stmt(p, S_POKE, line);
             s->a = expr(p);

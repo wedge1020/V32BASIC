@@ -20,6 +20,7 @@ v32basic [options] PROGRAM.bas [-o OUT]
 | `--keep-c` | keep the intermediate `.c` when the output is `.asm` or `.vbin` |
 | `--cc=PATH`, `--as=PATH` | the v32cc and v32as to run (else `$V32CC`/`$V32AS`, the directory of `v32basic`, `PATH`) |
 | `--cc-opt=OPT` | pass one option to v32cc (repeatable) |
+| `--rom-xml=FILE` | with `.asm` or `.vbin` output: v32cc also writes packrom's ROM definition (title, version, `TEXTURE` files) to FILE (see "Textures and sprites") |
 | `--bounds-check` / `--no-bounds-check` | check array subscripts (default) or not |
 | `--kbd-port=N` | gamepad port of the v32kbd keyboard, 0 to 3 (default 1; 0 = no keyboard) |
 | `--tmp-words=N` | string scratch space in words (default 16384) |
@@ -47,6 +48,9 @@ Errors and warnings are `FILE:LINE: error: ...`, and nothing is written when the
   `_` at the end of a line continues it, `?` is `PRINT`.
 - The module-level code runs first; `SUB`, `FUNCTION` and `DEF FN` definitions can come anywhere and
   are called before or after their definition. `DECLARE` lines are accepted and ignored.
+- Metacommands are comments, as in QBasic: `'$TITLE: 'Space Shooter'` and `'$VERSION: '1.2'`
+  (also after `REM`) set the cartridge's title and version (`major.minor`) in the ROM definition.
+  Other `$` comments, such as `'$DYNAMIC`, are ignored.
 - The program ends at `END`, `STOP`, `SYSTEM` or the last line. The screen then shows
   "Press any key to continue"; a key (or START) restarts the cartridge.
 
@@ -107,6 +111,7 @@ procedures, with labels local to each procedure.
 | text | `PRINT` with `;`, `,` (14-column zones), `TAB(n)`, `SPC(n)`; `PRINT USING` (below); `CLS`; `LOCATE row, col`; `COLOR fg[, bg]` |
 | input | `INPUT ["prompt";|,] v1, v2$ ...` (`?Redo from start` on a bad entry), `LINE INPUT ["prompt";] v$` |
 | graphics | `SCREEN n`, `PSET (x, y)[, c]`, `PRESET`, `LINE [(x1, y1)]-(x2, y2)[, c][, B|BF]`, `CIRCLE (x, y), r[, c]` |
+| sprites | `SPRITEDEF n, texture, (x1, y1)-(x2, y2)[, (hotx, hoty)]`, `SPRITE n, (x, y)[, scalex][, scaley][, angle][, tint]` (see "Textures and sprites") |
 | memory | `POKE address, value` (see "Memory and assembly") |
 | assembly | `ASM "instruction" [, "instruction"...]` (see "Memory and assembly") |
 | other | `RANDOMIZE [seed]`, `SLEEP [seconds]`, `BEEP`, `END`, `STOP`, `SYSTEM`; `WIDTH` and `KEY` are accepted and ignored |
@@ -121,6 +126,7 @@ Screen and keys: `INKEY$ CSRLIN POS(0)`.
 Arrays: `LBOUND(a[, dimension]) UBOUND(a[, dimension])` (the array by its bare name, or `a()`;
 dimensions count from 1).
 Memory: `PEEK(address) VARPTR(variable) SADD(string$)`.
+Colours and textures: `RGB(r, g, b) RGBA(r, g, b, a) TEXTURE("file.png")` (see "Textures and sprites").
 
 ## PRINT USING
 
@@ -166,6 +172,60 @@ a fixed 3-3-2 colour cube, not VGA's palette.
 
 The screen is drawn when a `PRINT` statement finishes, when `INKEY$` finds nothing waiting, and
 at `INPUT`, `SLEEP`, `VSYNC` and `END`.
+
+## Textures and sprites
+
+A cartridge carries up to 256 textures (PNG images up to 1024x1024). A sprite is a rectangle of
+one of them, drawn anywhere on the screen, scaled, mirrored, turned and tinted.
+
+```basic
+'$TITLE: 'Space Shooter'
+CONST SHEET = TEXTURE("gfx/sheet.png")          ' a file beside the program
+SPRITEDEF 1, SHEET, (0, 0)-(31, 31), (16, 16)   ' sprite 1: 32x32, hotspot at its centre
+COLOR , RGB(10, 20, 60)                         ' the background
+DO
+    CLS                                         ' clear the frame
+    SPRITE 1, (x, y)                            ' draw it with its hotspot at (x, y)
+    LOCATE 1, 1: PRINT "Score:"; score
+    VSYNC                                       ' show the frame, wait for the next
+LOOP
+```
+
+- `TEXTURE("file")` is the texture's number, fixed when the program is translated: the first file
+  named is 0, the next 1, and the same file again gives the same number. It takes a quoted
+  name only, so it can be a `CONST`. The path is relative to the `.bas` file. V32BASIC writes a
+  `#texture` line for each file, and v32cc lists them in the ROM definition (`--rom-xml`).
+- `SPRITEDEF n, texture, (x1, y1)-(x2, y2)[, (hotx, hoty)]` makes sprite `n` (0 to 4095) from the
+  texture's pixels x1..x2, y1..y2 (both ends included). The hotspot is the point that `SPRITE`
+  puts at (x, y), counted from the rectangle's top left corner; the default is (0, 0). A tile
+  sheet is cut with a loop: `FOR i = 0 TO 7: SPRITEDEF 10 + i, T, (i * 16, 0)-(i * 16 + 15, 15): NEXT`.
+- `SPRITE n, (x, y)[, scalex][, scaley][, angle][, tint]`: any of the last four can be left empty
+  (`SPRITE 1, (x, y), , , , RGB(255, 0, 0)`). One scale scales both ways; a negative scale
+  mirrors (`-1, 1` flips left to right); the angle is in radians, like `SIN` and `COS`, and turns
+  about the hotspot; the tint multiplies each pixel's colour (`RGBA(255, 255, 255, 128)` is half
+  transparent). (x, y) and the scale follow `SCREEN`'s coordinates, like `PSET`.
+- `RGB(r, g, b)` and `RGBA(r, g, b, a)` (0 to 255 each) make a colour. Wherever a colour is taken
+  (`PSET`, `LINE`, `CIRCLE`, the tint, and `COLOR`'s background), 0-15 are the CGA colours, 16-255
+  the colour cube, and any other value is a colour from `RGB`/`RGBA`. (A fully transparent
+  `RGBA` with only red set falls in 0-255 and reads as a colour number.)
+- `CLS` clears the screen to the background colour. For a game, clear and draw the whole frame
+  each time, then `VSYNC`: the text screen is then redrawn only where it holds text, so a frame
+  loop with a few lines of text costs little. Text is drawn on its background colour, over
+  sprites drawn before it.
+- An undefined sprite, a texture number the cartridge does not have, or a rectangle outside
+  0..1023 is `Illegal function call`.
+
+Building the cartridge: `--rom-xml` has v32cc write the ROM definition. It names each texture as a
+`.vtex` beside the definition, which `png2vircon` makes from the PNG:
+
+```sh
+v32basic game.bas -o game.vbin --rom-xml=game.xml
+png2vircon gfx/sheet.png -o sheet.vtex
+packrom game.xml -o game.v32
+```
+
+(The tests build cartridges with `tests/mkcart.py IN.vbin OUT.v32 sheet.png ...`, which
+converts 8-bit PNGs itself; it is enough for v32sim.)
 
 ## Keys
 
@@ -249,5 +309,6 @@ and v32prof map addresses to `prog.bas:LINE`.
   statements, `ON ERROR`/`RESUME`/`ERR`, `STATIC`, fixed-length strings (`STRING * n` is accepted
   as a variable-length string with a warning), string fields in `TYPE`,
   `DEF SEG`, `INP`/`OUT` (use `ASM`), `PLAY`/`SOUND`, `VIEW`/`WINDOW`/`PAINT`/
-  `DRAW`/`GET`/`PUT`/`PALETTE`/`POINT`, `CIRCLE` arcs and aspect, `COMMON`/`CHAIN`/`SHELL`,
+  `DRAW`/`GET`/`PUT`/`PALETTE`/`POINT` (cartridge textures and `SPRITE` take the place of
+  `GET`/`PUT`), `CIRCLE` arcs and aspect, `COMMON`/`CHAIN`/`SHELL`,
   `TIME$`/`DATE$`, `INPUT$`, `ENVIRON$`, `COMMAND$`.

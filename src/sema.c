@@ -63,6 +63,9 @@ const Builtin builtins[] = {
     {"SADD",    0,   TY_INT,  "*",   ""},
     {"LBOUND",  0,   TY_INT,  "*",   "bas_lbound"},
     {"UBOUND",  0,   TY_INT,  "*",   "bas_ubound"},
+    {"TEXTURE", 0,   TY_INT,  "*",   ""},
+    {"RGB",     0,   TY_INT,  "iii", "bas_rgb"},
+    {"RGBA",    0,   TY_INT,  "iiii","bas_rgba"},
     {NULL, 0, 0, NULL, NULL}
 };
 
@@ -390,6 +393,28 @@ static void check_builtin(Expr *e, int bi)
                 want_str(e->args.v[2]);
             } else
                 error_at(e->line, "INSTR takes 2 or 3 arguments");
+        } else if (strcmp(b->name, "TEXTURE") == 0) {
+            /* TEXTURE("file.png"): a cartridge texture, numbered at compile time */
+            Expr *a = e->args.n == 1 ? e->args.v[0] : NULL;
+            int k;
+            if (!a || a->kind != E_STR || a->paren) {
+                error_at(e->line, "TEXTURE takes one quoted file name: TEXTURE(\"gfx/ship.png\")");
+                e->ival = 0;
+            } else if (a->len == 0 || strlen(a->text) != (size_t)a->len || strchr(a->text, '"') ||
+                       strchr(a->text, '\\')) {
+                error_at(e->line, "TEXTURE: the file name cannot be empty or hold \" or \\");
+                e->ival = 0;
+            } else {
+                for (k = 0; k < G->textures.n; k++)
+                    if (strcmp(G->textures.v[k], a->text) == 0)
+                        break;
+                if (k == G->textures.n) {
+                    if (k == 256)
+                        error_at(e->line, "TEXTURE: a cartridge holds at most 256 textures");
+                    vec_push(&G->textures, a->text);
+                }
+                e->ival = k;
+            }
         } else if (strcmp(b->name, "VARPTR") == 0 || strcmp(b->name, "SADD") == 0) {
             /* the address of a variable, an array element or a field (SADD: of a string's characters) */
             Expr *a = e->args.n == 1 ? e->args.v[0] : NULL;
@@ -792,6 +817,14 @@ static void check_dim(Stmt *s)
     }
 }
 
+/* a number for a statement: checked, then converted (a string is reported once) */
+static Expr *num_arg(Expr *e, int k)
+{
+    check(e);
+    want_num(e);
+    return isnum(e->ty) ? conv(e, k) : e;
+}
+
 static void check_const(Stmt *c)
 {
     Sym *s;
@@ -1070,6 +1103,19 @@ static void check_stmt(Stmt *s)
         check(s->b);
         want_str(s->b);
         return;
+    case S_SPRITEDEF:
+    case S_SPRITE: {
+        int k;
+        s->a = num_arg(s->a, TY_INT);
+        s->b = num_arg(s->b, s->kind == S_SPRITE ? TY_SNG : TY_INT);
+        if (s->c)
+            s->c = num_arg(s->c, TY_SNG);
+        /* SPRITE: scale x, scale y and angle are SINGLE, the tint an integer */
+        for (k = 0; k < s->items.n; k++)
+            if (s->items.v[k])
+                s->items.v[k] = num_arg(s->items.v[k], (s->kind == S_SPRITE && k < 3) ? TY_SNG : TY_INT);
+        return;
+    }
     case S_POKE:
         check(s->a);
         want_num(s->a);

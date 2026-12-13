@@ -4,6 +4,17 @@ Newest first. The version string is `V32BASIC_VERSION` in `inc/v32basic.h` (`v32
 
 ## 2026-12-13 (version `20261213-dev`; the pilot)
 
+- Cartridge textures and sprites: `TEXTURE("file.png")` (a texture number fixed at translation,
+  usable in `CONST`; v32basic writes v32cc's `#texture` lines), `SPRITEDEF n, texture, (x1, y1)-(x2, y2)
+  [, (hotx, hoty)]`, `SPRITE n, (x, y)[, scalex][, scaley][, angle][, tint]` (mirroring with a negative
+  scale), `RGB(r, g, b)` and `RGBA(r, g, b, a)`. `PSET`, `LINE`, `CIRCLE` and `COLOR`'s background take
+  those colours too.
+- Metacommands `'$TITLE: 'text'` and `'$VERSION: '1.0'` (v32cc's `#title` / `#version`), and a
+  `--rom-xml=FILE` option that has v32cc write packrom's ROM definition.
+- `CLS` no longer repaints all 1920 text cells: the cleared screen already shows them blank, so a
+  frame loop (`CLS`, draw, `VSYNC`) redraws only its own text.
+- `tests/mkcart.py` packs PNG textures (8-bit, any colour type) into the test cartridge; new tests
+  `sprites` (draw counts from v32sim's frame statistics) and `meta_errors`, and `samples/sprites.bas`.
 - Named V32BASIC (the language and the manual); the command stays `v32basic`, like the other tools.
 - `PEEK(address)`, `POKE address, value`, `VARPTR(v)` and `SADD(s$)` (whole words: the console's
   memory is word-addressed), and `ASM "instruction", ...` for inline assembly through v32cc's `asm { }`

@@ -1115,13 +1115,14 @@ void bas_color(int hf, int f, int hb, int b)
         bas_attr = V32TERM_INK(bas_fg);
     }
     if (hb) {
-        if (b < 0 || b > 15)
+        /* 0..15, or a colour from RGB / RGBA (16..255 are not text colours) */
+        if (b > 15 && b < 256)
             bas_error(BAS_ERR_ILLEGAL);
         if (b != bas_bg) {
             /* one background for the whole screen: v32term draws every
              * cell on the same paper */
             bas_bg = b;
-            v32term_paper = bas_cga[b];
+            v32term_paper = bas_gcolor(b);
             v32term_redraw();
         }
     }
@@ -1130,11 +1131,12 @@ void bas_color(int hf, int f, int hb, int b)
 void bas_cls(void)
 {
     int i;
+    /* the cleared screen already shows every cell blank on the paper: mark the
+     * cells drawn, so a game that clears each frame redraws only its own text */
     for (i = 0; i < V32TERM_CELLS; i++)
-        v32term_want[i] = ' ';
+        v32term_want[i] = v32term_shown[i] = ' ';
+    v32term_dirty = 0;
     clear_screen(v32term_paper);
-    v32term_redraw();
-    v32term_flush();
     bas_row = bas_col = 0;
 }
 
@@ -1605,9 +1607,11 @@ static int bas_region_min_y(void)
     asm { "in R0, GPU_RegionMinY" }
 }
 
-static int bas_gcolor(int c)
+int bas_gcolor(int c)
 {
-    if (c >= 0 && c < 16)
+    if (c < 0 || c > 255)
+        return c;               /* a colour made by RGB or RGBA */
+    if (c < 16)
         return bas_cga[c];
     /* other indexes: a fixed 3-3-2 colour cube */
     return (int)(0xFF000000 | (((c & 3) * 85) << 16) | ((((c >> 2) & 7) * 36) << 8) | (((c >> 5) & 7) * 36));
@@ -1727,6 +1731,77 @@ void bas_circle(int x, int y, int r, int hc, int c)
     }
     g_lastx = x;
     g_lasty = y;
+}
+
+/* ---- sprites: regions of cartridge textures ------------------------------------ */
+
+#define BAS_SPRITES 4096        /* a texture has 4096 regions; sprite n is region n of its texture */
+static short bas_spr_tex[BAS_SPRITES];  /* texture + 1; 0: not defined */
+static short bas_spr_w[BAS_SPRITES], bas_spr_h[BAS_SPRITES];
+
+static int bas_ntextures(void)
+{
+    asm { "in R0, CAR_NumberOfTextures" }
+}
+
+void bas_spritedef(int n, int tex, int x1, int y1, int x2, int y2, int hh, int hx, int hy)
+{
+    int t;
+    if (n < 0 || n >= BAS_SPRITES || tex < 0 || tex >= bas_ntextures())
+        bas_error(BAS_ERR_ILLEGAL);
+    if (x2 < x1)
+        t = x1, x1 = x2, x2 = t;
+    if (y2 < y1)
+        t = y1, y1 = y2, y2 = t;
+    if (x1 < 0 || y1 < 0 || x2 > 1023 || y2 > 1023)
+        bas_error(BAS_ERR_ILLEGAL);
+    if (!hh)
+        hx = hy = 0;
+    select_texture(tex);
+    select_region(n);
+    define_region(x1, y1, x2, y2, x1 + hx, y1 + hy);
+    bas_spr_tex[n] = (short)(tex + 1);
+    bas_spr_w[n] = (short)(x2 - x1 + 1);
+    bas_spr_h[n] = (short)(y2 - y1 + 1);
+}
+
+void bas_sprite(int n, float x, float y, int hsx, float sx, int hsy, float sy, int ha, float angle, int ht, int tint)
+{
+    float zx, zy, need;
+    int px, py;
+    if (n < 0 || n >= BAS_SPRITES || !bas_spr_tex[n])
+        bas_error(BAS_ERR_ILLEGAL);
+    if (hsx && !hsy)
+        sy = sx;                /* one scale: both ways */
+    zx = sx * g_scale;
+    zy = sy * g_scale;
+    need = bas_spr_w[n] * zx * bas_spr_h[n] * zy;
+    if (need < 0)
+        need = -need;
+    if (bas_gpu_room() < need + 100) {
+        v32term_flush();
+        end_frame();
+    }
+    px = (int)(g_offx + x * g_scale);
+    py = (int)(g_offy + y * g_scale);
+    select_texture(bas_spr_tex[n] - 1);
+    select_region(n);
+    if (ht)
+        set_multiply_color(bas_gcolor(tint));
+    if (ha && angle != 0) {
+        set_drawing_scale(zx, zy);
+        set_drawing_angle(angle);
+        draw_region_rotozoomed_at(px, py);
+        set_drawing_angle(0);
+        set_drawing_scale(1, 1);
+    } else if (zx != 1 || zy != 1) {
+        set_drawing_scale(zx, zy);
+        draw_region_zoomed_at(px, py);
+        set_drawing_scale(1, 1);
+    } else
+        draw_region_at(px, py);
+    if (ht)
+        set_multiply_color(0xFFFFFFFF);
 }
 
 /* ---- start and end --------------------------------------------------------------- */

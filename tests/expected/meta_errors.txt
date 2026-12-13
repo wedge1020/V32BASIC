@@ -1,0 +1,5 @@
+meta_errors.bas:2: error: $TITLE needs a colon and a quoted value: $TITLE: 'text'
+meta_errors.bas:3: error: $TITLE: put the value in quotes: $TITLE: 'text'
+meta_errors.bas:4: error: $VERSION wants major.minor, such as '1.0'
+meta_errors.bas:5: error: $TITLE: the value has no closing quote
+exit 1

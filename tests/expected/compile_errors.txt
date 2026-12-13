@@ -1,4 +1,6 @@
-compile_errors.bas:7: error: FUNCTION F without END FUNCTION
-compile_errors.bas:6: error: WHILE without WEND
-compile_errors.bas:4: error: FOR without NEXT
+compile_errors.bas:4: error: SPRITEDEF: write the hotspot as (x, y), from the sprite's top left corner
+compile_errors.bas:5: error: SPRITE takes at most: number, (x, y), scale x, scale y, angle, tint
+compile_errors.bas:9: error: FUNCTION F without END FUNCTION
+compile_errors.bas:8: error: WHILE without WEND
+compile_errors.bas:6: error: FOR without NEXT
 exit 1

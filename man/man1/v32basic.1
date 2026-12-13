@@ -24,6 +24,8 @@ The run time has no garbage collector: string variables own a buffer from
 and string temporaries live in a scratch area that is emptied at every statement.
 PEEK, POKE, VARPTR and SADD work on 32-bit words, and the ASM statement
 writes a v32cc asm block (one quoted instruction per string, {n%} for a variable).
+TEXTURE("file.png") adds a cartridge texture; SPRITEDEF cuts sprites from it and
+SPRITE draws them, scaled, mirrored, turned or tinted (RGB and RGBA make colours).
 See
 .I docs/USAGE.md
 for the dialect, the console extensions and the differences from QBasic.
@@ -52,6 +54,19 @@ The v32cc and v32as to run.
 .TP
 .BI \-\-cc\-opt= option
 Pass one option to v32cc; may be repeated.
+.TP
+.BI \-\-rom\-xml= file
+With an
+.I .asm
+or
+.I .vbin
+output, have v32cc write packrom's ROM definition to
+.I file
+(the title and version from the \(aq$TITLE: and \(aq$VERSION: metacommands, and each
+.B TEXTURE
+file as a
+.I .vtex
+for png2vircon to make).
 .TP
 .BR \-\-bounds\-check ", " \-\-no\-bounds\-check
 Check array subscripts at run time (the default), or not.
@@ -89,6 +104,7 @@ is searched.
 .SH EXAMPLES
 .nf
 v32basic game.bas \-o game.vbin
+v32basic game.bas \-o game.vbin \-\-rom\-xml=game.xml
 v32basic \-\-no\-bounds\-check \-\-kbd\-port=0 demo.bas
 v32cc \-\-hosted \-I /usr/local/lib/v32basic game.c \-o game.asm
 .fi

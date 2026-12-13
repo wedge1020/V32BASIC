@@ -4,10 +4,13 @@
  * statements on one line. Keywords and names are case-insensitive and are
  * kept in upper case. A name may end in a type suffix (% & ! # $), which is
  * kept apart from the name. REM and ' comments are dropped; DATA keeps the
- * rest of its statement as raw text (TK_DATA), split into items by parse.c. */
+ * rest of its statement as raw text (TK_DATA), split into items by parse.c.
+ * A comment may hold a metacommand, as in QBasic: '$TITLE: 'text' and
+ * '$VERSION: '1.0' set the cartridge title and version. */
 #include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include "v32basic.h"
 
 const char *kw_names[] = {
@@ -23,6 +26,67 @@ static void push(TokList *l, Token t)
         l->t = xrealloc(l->t, l->cap * sizeof(Token));
     }
     l->t[l->n++] = t;
+}
+
+char *meta_title;
+char *meta_version;
+
+/* a comment's text, after ' or REM: a metacommand, or nothing to do */
+static void metacommand(const char *p, int line)
+{
+    static const char *names[] = {"$TITLE", "$VERSION"};
+    char **dest[] = {&meta_title, &meta_version};
+    int i;
+    while (*p == ' ' || *p == '\t')
+        p++;
+    if (*p != '$')
+        return;
+    for (i = 0; i < 2; i++) {
+        size_t n = strlen(names[i]);
+        const char *q;
+        Buf b = {0};
+        int quote;
+        if (strncasecmp(p, names[i], n) != 0 || isalnum((unsigned char)p[n]))
+            continue;
+        q = p + n;
+        while (*q == ' ' || *q == '\t')
+            q++;
+        if (*q != ':') {
+            error_at(line, "%s needs a colon and a quoted value: %s: 'text'", names[i], names[i]);
+            return;
+        }
+        q++;
+        while (*q == ' ' || *q == '\t')
+            q++;
+        quote = *q;
+        if (quote != '\'' && quote != '"') {
+            error_at(line, "%s: put the value in quotes: %s: 'text'", names[i], names[i]);
+            return;
+        }
+        q++;
+        while (*q && *q != quote && *q != '\n' && *q != '\r')
+            buf_putc(&b, *q++);
+        if (*q != quote) {
+            error_at(line, "%s: the value has no closing quote", names[i]);
+            free(b.s);
+            return;
+        }
+        if (!b.s || !b.s[0]) {
+            error_at(line, "%s: the value is empty", names[i]);
+            free(b.s);
+            return;
+        }
+        if (i == 1 && !strchr(b.s, '.'))
+            error_at(line, "$VERSION wants major.minor, such as '1.0'");
+        if (i == 0 && strlen(b.s) > 63)
+            warn_at(line, "$TITLE: only the first 63 characters are kept");
+        if (strchr(b.s, '"') || strchr(b.s, '\\'))
+            error_at(line, "%s: the value cannot hold \" or \\", names[i]);
+        free(*dest[i]);
+        *dest[i] = b.s;
+        return;
+    }
+    /* other $ comments ($DYNAMIC, $STATIC ...): QBasic metacommands with no meaning here */
 }
 
 static int find_kw(const char *s)
@@ -68,6 +132,7 @@ void lex_file(const char *src, TokList *out)
         }
         bol = 0;
         if (*p == '\'') {
+            metacommand(p + 1, line);
             while (*p && *p != '\n')
                 p++;
             continue;
@@ -158,6 +223,7 @@ void lex_file(const char *src, TokList *out)
             if (kw >= 0 && t.suffix == '$')
                 kw = -1;
             if (kw == KW_REM) {
+                metacommand(p, line);
                 while (*p && *p != '\n')
                     p++;
                 free(b.s);

@@ -6,7 +6,9 @@ command (lower case, like the other v32 tools), turns a `.bas` program into C, a
 `GOTO 100`, `GOSUB`, `DATA`) and structured QBasic programs (`SUB`, `FUNCTION`, `TYPE`,
 `SELECT CASE`, `DO...LOOP`) both run. Text goes to an 80x24 screen; `INPUT`, `LINE INPUT` and
 `INKEY$` read a v32kbd keyboard, with gamepad 0 and the on-screen keyboard as fallbacks.
-`PEEK`, `POKE`, `VARPTR` and `ASM` reach the hardware directly.
+`PEEK`, `POKE`, `VARPTR` and `ASM` reach the hardware directly. `TEXTURE("file.png")` puts an
+image in the cartridge, and `SPRITEDEF` and `SPRITE` draw pieces of it, scaled, mirrored, turned
+and tinted, for games that clear and draw each frame.
 
 Version: `20261213-dev` (a pilot: see "Status" below).
 
@@ -15,6 +17,7 @@ make                                     # bin/v32basic
 bin/v32basic hello.bas                   # hello.c
 bin/v32basic hello.bas -o hello.vbin     # runs v32cc --hosted and v32as too
 packrom ...                              # wrap the .vbin in a cartridge, as for any v32cc program
+bin/v32basic game.bas -o game.vbin --rom-xml=game.xml   # with textures: packrom's definition too
 make check                               # tests/run.sh: needs v32cc, v32as, v32sim
 make version [VERSION=YYYYMMDD-dev]      # show the version, or set it everywhere
 make archive                             # ../v32basic-project-YYYYMMDD.zip
@@ -58,7 +61,8 @@ As in v32c++ and v32lua, the run time stays small and the expensive parts are sw
 A pilot: the subset in [docs/USAGE.md](docs/USAGE.md) works end to end and is tested in
 v32sim (`make check`). Not there yet: files (`OPEN`/`PRINT #`), `ON ERROR`,
 `STATIC` variables and `SUB ... STATIC`, fixed-length strings (`STRING * n`), `DEF SEG`,
-`PLAY`/`SOUND`, `VIEW`/`WINDOW`/`PAINT`/`DRAW`/`GET`/`PUT`, CIRCLE arcs. See the end of docs/USAGE.md for the differences from QBasic.
+`PLAY`/`SOUND` and the console's sound channels, memory card saves,
+`VIEW`/`WINDOW`/`PAINT`/`DRAW`/`GET`/`PUT`, CIRCLE arcs. See the end of docs/USAGE.md for the differences from QBasic.
 
 ## Layout
 
@@ -66,8 +70,9 @@ v32sim (`make check`). Not there yet: files (`OPEN`/`PRINT #`), `ON ERROR`,
 src/            lex.c parse.c sema.c emit.c main.c util.c   (the translator, C99)
 inc/v32basic.h  shared declarations
 lib/v32basic/   basrt.h basrt.c                             (the run time, compiled by v32cc)
-samples/        classic.bas (numbered listing), guess.bas (+ guess.keys), shapes.bas (graphics)
-tests/          run.sh, feature tests, expected screens, mkcart.py
+samples/        classic.bas (numbered listing), guess.bas (+ guess.keys), shapes.bas (graphics),
+                sprites.bas (+ gfx/sheet.png: textures, sprites and a frame loop)
+tests/          run.sh, feature tests, expected screens, gfx/, mkcart.py (vbin + PNGs -> cartridge)
 docs/USAGE.md   the dialect
 man/man1/       v32basic.1
 ```

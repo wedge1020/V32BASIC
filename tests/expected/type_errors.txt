@@ -8,6 +8,10 @@ type_errors.bas:8: error: ASM: S$ is not a number; {name} takes INTEGER, LONG or
 type_errors.bas:8: error: ASM: expected {name} or {&name} in "{oops"
 type_errors.bas:9: error: VARPTR takes one variable, array element or field
 type_errors.bas:9: error: SADD takes a string variable
+type_errors.bas:10: error: TEXTURE takes one quoted file name: TEXTURE("gfx/ship.png")
+type_errors.bas:10: error: TEXTURE: the file name cannot be empty or hold " or \
+type_errors.bas:10: error: TEXTURE takes one quoted file name: TEXTURE("gfx/ship.png")
+type_errors.bas:11: error: type mismatch: a number is wanted, not a STRING
 type_errors.bas:3: error: no line or label NOWHERE in this program
-type_errors.bas:11: error: ASM: R% is passed by reference; copy it to a local variable (or make it BYVAL)
+type_errors.bas:13: error: ASM: R% is passed by reference; copy it to a local variable (or make it BYVAL)
 exit 1

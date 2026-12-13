@@ -1,0 +1,28 @@
+textures 0  0
+FF0080FF 4030201
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+drawn
+undefined sprite:
+Illegal function call
+Press any key to continue
+sprite 0:1 draws 3
+sprite 0:2 draws 4
+sprite 0:4 draws 1
+<rom type="cartridge" title="Sprite test" version="1.2" />
+<texture path="sheet.vtex" />

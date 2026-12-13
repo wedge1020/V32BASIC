@@ -52,6 +52,24 @@ run features5 "$here/features5.bas"       200
 run lowlevel  "$here/lowlevel.bas"        100
 run runtime_error "$here/runtime_error.bas" 100
 
+# sprites: a texture in the cartridge; the screen, then the draws of each sprite (texture:region)
+if "$v32basic" "$here/sprites.bas" -o "$out/sprites.vbin" --rom-xml="$out/sprites.xml" >"$out/sprites.txt" 2>&1 &&
+    python3 -I "$here/mkcart.py" "$out/sprites.vbin" "$out/sprites.v32" "$here/gfx/sheet.png"; then
+    "$V32SIM" -r -q --fast --max-frames=60 --console --frame-stats="$out/sprites.csv" --frame-stats-top=64 \
+        "$out/sprites.v32" >"$out/sprites.txt" 2>"$out/sprites.err"
+    grep -E '^\[frame-stats\] +[0-9]+:[0-9]+ ' "$out/sprites.err" | awk '{print "sprite", $2, "draws", $3}' |
+        sort >>"$out/sprites.txt"
+    grep -E 'rom type=|texture path=' "$out/sprites.xml" | sed 's/^ *//' >>"$out/sprites.txt"
+fi
+check sprites
+
+if "$v32basic" "$top/samples/sprites.bas" -o "$out/spritesample.vbin" >"$out/spritesample.txt" 2>&1 &&
+    python3 -I "$here/mkcart.py" "$out/spritesample.vbin" "$out/spritesample.v32" "$top/samples/gfx/sheet.png"; then
+    "$V32SIM" -r -q --fast --max-frames=200 --console --input='RIGHT@20-60,DOWN@60-90' \
+        "$out/spritesample.v32" >"$out/spritesample.txt" 2>&1
+fi
+check spritesample
+
 # options that change the output: no bounds checks must give the same screen
 "$v32basic" --no-bounds-check "$here/features.bas" -o "$out/nb.vbin" && python3 -I "$here/mkcart.py" "$out/nb.vbin" "$out/nb.v32" &&
     "$V32SIM" -r -q --fast --max-frames=300 --console "$out/nb.v32" >"$out/nobounds.txt" 2>&1
@@ -68,6 +86,11 @@ check compile_errors
 echo "exit $?" >>"$out/type_errors.txt"
 sed -i "s|$here/||" "$out/type_errors.txt"
 check type_errors
+
+"$v32basic" "$here/meta_errors.bas" -o "$out/meta_errors.c" >"$out/meta_errors.txt" 2>&1
+echo "exit $?" >>"$out/meta_errors.txt"
+sed -i "s|$here/||" "$out/meta_errors.txt"
+check meta_errors
 
 # the C alone, then by hand through v32cc (what the docs show)
 "$v32basic" "$top/samples/classic.bas" -o "$out/classic_by_hand.c" &&
