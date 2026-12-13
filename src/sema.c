@@ -66,6 +66,10 @@ const Builtin builtins[] = {
     {"TEXTURE", 0,   TY_INT,  "*",   ""},
     {"RGB",     0,   TY_INT,  "iii", "bas_rgb"},
     {"RGBA",    0,   TY_INT,  "iiii","bas_rgba"},
+    {"SOUNDFILE", 0, TY_INT,  "*",   ""},
+    {"SOUNDSTATE", 0, TY_INT, "i",   "bas_soundstate"},
+    {"FILEEXISTS", 0, TY_INT, "s",   "bas_fileexists"},
+    {"CARDSTATE", 0, TY_INT,  "",    "bas_cardstate"},
     {NULL, 0, 0, NULL, NULL}
 };
 
@@ -380,6 +384,8 @@ static void check_builtin(Expr *e, int bi)
         }
         return;
     }
+    if (strcmp(b->name, "FILEEXISTS") == 0 || strcmp(b->name, "CARDSTATE") == 0)
+        G->uses_card = 1;
     for (i = 0; i < e->args.n; i++)
         check(e->args.v[i]);
     if (strcmp(b->args, "*") == 0) {
@@ -393,25 +399,31 @@ static void check_builtin(Expr *e, int bi)
                 want_str(e->args.v[2]);
             } else
                 error_at(e->line, "INSTR takes 2 or 3 arguments");
-        } else if (strcmp(b->name, "TEXTURE") == 0) {
-            /* TEXTURE("file.png"): a cartridge texture, numbered at compile time */
+        } else if (strcmp(b->name, "TEXTURE") == 0 || strcmp(b->name, "SOUNDFILE") == 0) {
+            /* TEXTURE("file.png"), SOUNDFILE("file.wav"): a cartridge texture or sound,
+             * numbered at compile time */
+            int snd = b->name[0] == 'S';
+            Vec *files = snd ? &G->sounds : &G->textures;
+            int most = snd ? 1024 : 256;
             Expr *a = e->args.n == 1 ? e->args.v[0] : NULL;
             int k;
             if (!a || a->kind != E_STR || a->paren) {
-                error_at(e->line, "TEXTURE takes one quoted file name: TEXTURE(\"gfx/ship.png\")");
+                error_at(e->line, "%s takes one quoted file name: %s", b->name,
+                         snd ? "SOUNDFILE(\"sfx/jump.wav\")" : "TEXTURE(\"gfx/ship.png\")");
                 e->ival = 0;
             } else if (a->len == 0 || strlen(a->text) != (size_t)a->len || strchr(a->text, '"') ||
                        strchr(a->text, '\\')) {
-                error_at(e->line, "TEXTURE: the file name cannot be empty or hold \" or \\");
+                error_at(e->line, "%s: the file name cannot be empty or hold \" or \\", b->name);
                 e->ival = 0;
             } else {
-                for (k = 0; k < G->textures.n; k++)
-                    if (strcmp(G->textures.v[k], a->text) == 0)
+                for (k = 0; k < files->n; k++)
+                    if (strcmp(files->v[k], a->text) == 0)
                         break;
-                if (k == G->textures.n) {
-                    if (k == 256)
-                        error_at(e->line, "TEXTURE: a cartridge holds at most 256 textures");
-                    vec_push(&G->textures, a->text);
+                if (k == files->n) {
+                    if (k == most)
+                        error_at(e->line, "%s: a cartridge holds at most %d %s", b->name, most,
+                                 snd ? "sounds" : "textures");
+                    vec_push(files, a->text);
                 }
                 e->ival = k;
             }
@@ -1114,6 +1126,55 @@ static void check_stmt(Stmt *s)
         for (k = 0; k < s->items.n; k++)
             if (s->items.v[k])
                 s->items.v[k] = num_arg(s->items.v[k], (s->kind == S_SPRITE && k < 3) ? TY_SNG : TY_INT);
+        return;
+    }
+    case S_PLAYSOUND: {
+        int k;
+        s->a = num_arg(s->a, TY_INT);
+        /* channel, volume, speed, loop */
+        for (k = 0; k < s->items.n; k++)
+            if (s->items.v[k])
+                s->items.v[k] = num_arg(s->items.v[k], (k == 1 || k == 2) ? TY_SNG : TY_INT);
+        return;
+    }
+    case S_SOUNDCMD:
+        if (s->a)
+            s->a = num_arg(s->a, TY_INT);
+        return;
+    case S_SOUNDVOLUME:
+    case S_SOUNDSPEED:
+        s->a = num_arg(s->a, TY_SNG);
+        if (s->b)
+            s->b = num_arg(s->b, TY_INT);
+        return;
+    case S_KILL:
+        G->uses_card = 1;
+        check(s->a);
+        want_str(s->a);
+        return;
+    case S_SAVEDATA:
+    case S_LOADDATA: {
+        const char *what = s->kind == S_SAVEDATA ? "SAVEDATA" : "LOADDATA";
+        G->uses_card = 1;
+        check(s->a);
+        want_str(s->a);
+        for (i = 0; i < s->items.n; i++) {
+            Expr *e = s->items.v[i];
+            if (e->kind == E_APPLY && e->noargs && !strchr(e->text, '.')) {
+                Sym *a = lookup(e->text, e->suffix, 1);     /* a whole array: name() */
+                if (!a) {
+                    error_at(e->line, "%s: %s() is not an array", what, e->text);
+                    continue;
+                }
+                e->sym = a;
+                e->ty = a->ty;
+            } else if (s->kind == S_SAVEDATA)
+                check(e);
+            else
+                check_lvalue(e);
+            if (e->ty.k == TY_REC)
+                error_at(e->line, "%s: a TYPE cannot be saved or loaded; list its fields", what);
+        }
         return;
     }
     case S_POKE:

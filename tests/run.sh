@@ -70,6 +70,51 @@ if "$v32basic" "$top/samples/sprites.bas" -o "$out/spritesample.vbin" >"$out/spr
 fi
 check spritesample
 
+# sound: a WAV in the cartridge; the screen, then how many times a channel started playing
+if "$v32basic" "$here/sound.bas" -o "$out/sound.vbin" >"$out/sound.txt" 2>&1 &&
+    python3 -I "$here/mkcart.py" "$out/sound.vbin" "$out/sound.v32" "$here/sfx/beep.wav"; then
+    "$V32SIM" -r -q --fast --max-frames=120 --console --frame-stats="$out/sound.csv" \
+        "$out/sound.v32" >"$out/sound.txt" 2>"$out/sound.err"
+    grep -E '^\[frame-stats\] spu\.plays ' "$out/sound.err" | awk '{print "spu.plays", $NF}' >>"$out/sound.txt"
+fi
+check sound
+
+# the memory card: card.bas saves on a blank card, then loads on the second run; card_errors.bas
+# meets one error with no card, this card, a blank card and another game's card
+python3 -I "$here/mkcart.py" --blank-card "$out/card.memc"
+python3 -I "$here/mkcart.py" --blank-card "$out/blank.memc"
+python3 -I -c 'import struct, sys; sig = b"".join(struct.pack("<I", ord(c)) for c in "ANOTHER GAME")
+open(sys.argv[1], "wb").write(b"V32-MEMC" + sig + bytes(4 * 262144 - len(sig)))' "$out/foreign.memc"
+cp "$out/foreign.memc" "$out/foreign.orig"
+if "$v32basic" "$here/card.bas" -o "$out/card.vbin" >"$out/card.txt" 2>&1 &&
+    python3 -I "$here/mkcart.py" "$out/card.vbin" "$out/card.v32"; then
+    for run in 1 2; do
+        "$V32SIM" -r -q --fast --max-frames=60 --console -M "$out/card.memc" "$out/card.v32"
+    done >"$out/card.txt" 2>&1
+fi
+check card
+if "$v32basic" "$here/card_errors.bas" -o "$out/card_errors.vbin" >"$out/card_errors.txt" 2>&1 &&
+    python3 -I "$here/mkcart.py" "$out/card_errors.vbin" "$out/card_errors.v32"; then
+    for card in "" "-M $out/card.memc" "-M $out/blank.memc" "-M $out/foreign.memc"; do
+        # shellcheck disable=SC2086
+        "$V32SIM" -r -q --fast --max-frames=30 --console $card "$out/card_errors.v32"
+    done >"$out/card_errors.txt" 2>&1
+    cmp -s "$out/foreign.memc" "$out/foreign.orig" || echo "another game's card was written" >>"$out/card_errors.txt"
+fi
+check card_errors
+
+# the catch sample: three coins caught, the best score saved, then loaded on the second game
+python3 -I "$here/mkcart.py" --blank-card "$out/catch.memc"
+if "$v32basic" "$top/samples/catch.bas" -o "$out/catch.vbin" >"$out/catch.txt" 2>&1 &&
+    python3 -I "$here/mkcart.py" "$out/catch.vbin" "$out/catch.v32" "$top/samples/gfx/sheet.png" \
+        "$top/samples/sfx/coin.wav" "$top/samples/sfx/jump.wav"; then
+    for run in 1 2; do
+        "$V32SIM" -r -q --fast --max-frames=700 --console -M "$out/catch.memc" \
+            --input='RIGHT@10-26,RIGHT@100-111,RIGHT@180-193' "$out/catch.v32"
+    done >"$out/catch.txt" 2>&1
+fi
+check catch
+
 # options that change the output: no bounds checks must give the same screen
 "$v32basic" --no-bounds-check "$here/features.bas" -o "$out/nb.vbin" && python3 -I "$here/mkcart.py" "$out/nb.vbin" "$out/nb.v32" &&
     "$V32SIM" -r -q --fast --max-frames=300 --console "$out/nb.v32" >"$out/nobounds.txt" 2>&1

@@ -72,7 +72,13 @@ enum {
     BAS_ERR_DIVZERO = 11,       /* Division by zero */
     BAS_ERR_TYPE = 13,          /* Type mismatch */
     BAS_ERR_STRSPACE = 14,      /* Out of string space */
-    BAS_ERR_STACK = 28          /* Out of stack space (GOSUB too deep) */
+    BAS_ERR_STACK = 28,         /* Out of stack space (GOSUB too deep) */
+    BAS_ERR_FILENAME = 52,      /* Bad file name or number */
+    BAS_ERR_NOFILE = 53,        /* File not found */
+    BAS_ERR_DISKFULL = 61,      /* Disk full */
+    BAS_ERR_PASTEND = 62,       /* Input past end of file */
+    BAS_ERR_NODEVICE = 68,      /* Device unavailable */
+    BAS_ERR_DENIED = 70         /* Permission denied */
 };
 
 extern int bas_tmp_top;
@@ -182,6 +188,34 @@ int  bas_gcolor(int c);
 #define bas_rgba(r, g, b, a) ((int)((((a) & 255) << 24) | (((b) & 255) << 16) | (((g) & 255) << 8) | ((r) & 255)))
 void bas_spritedef(int n, int tex, int x1, int y1, int x2, int y2, int hh, int hx, int hy);
 void bas_sprite(int n, float x, float y, int hsx, float sx, int hsy, float sy, int ha, float angle, int ht, int tint);
+
+/* sound: cartridge sounds on the 16 SPU channels */
+void bas_playsound(int snd, int hch, int ch, int hv, float vol, int hs, float speed, int hl, int loop);
+void bas_soundcmd(int what, int has, int ch);
+void bas_soundvolume(float v, int has, int ch);
+void bas_soundspeed(float s, int ch);
+int  bas_soundstate(int ch);
+
+/* the memory card: files of numbers and strings (BAS_USE_CARD is defined only by programs that use it) */
+#ifdef BAS_USE_CARD
+int  bas_cardstate(void);
+int  bas_fileexists(bstr name);
+void bas_kill(bstr name);
+void bas_save_begin(bstr name);
+void bas_save_i(int v);
+void bas_save_f(float v);
+void bas_save_s(bstr s);
+void bas_save_arr(bas_arr *a, int kind);
+void bas_save_end(void);
+void bas_load_begin(bstr name);
+void bas_load_want(int kind, bas_arr *a);
+void bas_load_go(void);
+int  bas_load_i(void);
+float bas_load_f(void);
+bstr bas_load_s(void);
+void bas_load_arr(bas_arr *a, int kind);
+void bas_load_end(void);
+#endif
 
 /* DATA */
 float bas_read_n(void);

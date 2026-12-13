@@ -4,6 +4,20 @@ Newest first. The version string is `V32BASIC_VERSION` in `inc/v32basic.h` (`v32
 
 ## 2026-12-13 (version `20261213-dev`; the pilot)
 
+- Sound: `SOUNDFILE("file.wav")` (a sound number fixed at translation; v32basic writes v32cc's
+  `#sound` lines and `--rom-xml` lists them), `PLAYSOUND snd[, channel][, volume][, speed][, loop]`
+  (the first free channel by default), `STOPSOUND`, `PAUSESOUND`, `RESUMESOUND` (one channel or
+  all), `SOUNDVOLUME v[, channel]`, `SOUNDSPEED s, channel` and `SOUNDSTATE(channel)`. `BEEP` makes
+  sure the BIOS sound does not loop.
+- Memory card saves through v32cc's `<v32card.h>`: `SAVEDATA file$, value, ...` and
+  `LOADDATA file$, variable, ...` (numbers, strings, whole arrays as `name()`; the file is checked
+  before any variable changes), `KILL file$`, `FILEEXISTS(file$)`, `CARDSTATE`, and the
+  `'$SAVEID: 'name'` metacommand for the card's signature (default: the title, else the file name).
+  QBasic's errors 52, 53, 61, 62, 68 and 70. Programs with no card statement do not link the code.
+- `tests/mkcart.py` packs 16-bit WAV sounds and makes blank cards (`--blank-card`); new tests
+  `sound`, `card` (save, then load on a second run), `card_errors` (no card, this card, a blank
+  card, another game's card) and `catch`, and `samples/catch.bas` with `samples/sfx/`.
+
 - Cartridge textures and sprites: `TEXTURE("file.png")` (a texture number fixed at translation,
   usable in `CONST`; v32basic writes v32cc's `#texture` lines), `SPRITEDEF n, texture, (x1, y1)-(x2, y2)
   [, (hotx, hoty)]`, `SPRITE n, (x, y)[, scalex][, scaley][, angle][, tint]` (mirroring with a negative

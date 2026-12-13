@@ -1,0 +1,12 @@
+card 2
+first run
+saved 1 -1 -1
+killed 0
+Press any key to continue
+card 1
+second run
+ 900  450  120 [ANN,BO,] 2.5
+v1 3.25  21
+again 120
+Subscript out of range
+Press any key to continue

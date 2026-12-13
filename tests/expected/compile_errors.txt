@@ -1,6 +1,10 @@
 compile_errors.bas:4: error: SPRITEDEF: write the hotspot as (x, y), from the sprite's top left corner
 compile_errors.bas:5: error: SPRITE takes at most: number, (x, y), scale x, scale y, angle, tint
-compile_errors.bas:9: error: FUNCTION F without END FUNCTION
-compile_errors.bas:8: error: WHILE without WEND
-compile_errors.bas:6: error: FOR without NEXT
+compile_errors.bas:6: error: PLAYSOUND takes at most: sound, channel, volume, speed, loop
+compile_errors.bas:7: error: SAVEDATA needs a file name and at least one value: SAVEDATA "best", score, name$
+compile_errors.bas:8: error: expected a variable but found a number
+compile_errors.bas:9: error: SOUNDSPEED takes a speed and a channel: SOUNDSPEED 1.5, 0
+compile_errors.bas:13: error: FUNCTION F without END FUNCTION
+compile_errors.bas:12: error: WHILE without WEND
+compile_errors.bas:10: error: FOR without NEXT
 exit 1

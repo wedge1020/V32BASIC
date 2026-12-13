@@ -1,0 +1,12 @@
+card 0  0
+Device unavailable
+Press any key to continue
+card 1 -1
+Type mismatch
+Press any key to continue
+card 2  0
+File not found
+Press any key to continue
+card 3  0
+Permission denied
+Press any key to continue

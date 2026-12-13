@@ -168,20 +168,26 @@ static char *real_dir(const char *path)
 
 /* TEXTURE("file") names a file beside the program; v32cc looks for it beside the C file.
  * Where the two folders differ, make the name absolute. */
-static void texture_paths(Program *prog, const char *in, const char *cfile)
+/* cartridge files (TEXTURE, SOUNDFILE) are named from the .bas file's folder: when the .c goes
+ * elsewhere, give v32cc absolute paths */
+static void file_paths(Program *prog, const char *in, const char *cfile)
 {
+    Vec *lists[2];
     char *din, *dc;
-    int i;
-    if (!prog->textures.n)
+    int i, k;
+    lists[0] = &prog->textures;
+    lists[1] = &prog->sounds;
+    if (!prog->textures.n && !prog->sounds.n)
         return;
     din = real_dir(in);
     dc = real_dir(cfile);
     if (din && dc && strcmp(din, dc) != 0)
-        for (i = 0; i < prog->textures.n; i++) {
-            char *t = prog->textures.v[i];
-            if (t[0] != '/')
-                prog->textures.v[i] = xprintf("%s/%s", din, t);
-        }
+        for (k = 0; k < 2; k++)
+            for (i = 0; i < lists[k]->n; i++) {
+                char *t = lists[k]->v[i];
+                if (t[0] != '/')
+                    lists[k]->v[i] = xprintf("%s/%s", din, t);
+            }
     free(din);
     free(dc);
 }
@@ -294,7 +300,7 @@ int main(int argc, char **argv)
         return 1;
 
     cfile = want_asm ? replace_ext(out, ".c") : xstrdup(out);
-    texture_paths(prog, in, cfile);
+    file_paths(prog, in, cfile);
     f = fopen(cfile, "w");
     if (!f)
         fatal("cannot write %s", cfile);

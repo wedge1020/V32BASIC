@@ -6,7 +6,8 @@
  * kept apart from the name. REM and ' comments are dropped; DATA keeps the
  * rest of its statement as raw text (TK_DATA), split into items by parse.c.
  * A comment may hold a metacommand, as in QBasic: '$TITLE: 'text' and
- * '$VERSION: '1.0' set the cartridge title and version. */
+ * '$VERSION: '1.0' set the cartridge title and version, '$SAVEID: 'name' the
+ * memory card signature. */
 #include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
@@ -30,18 +31,19 @@ static void push(TokList *l, Token t)
 
 char *meta_title;
 char *meta_version;
+char *meta_saveid;
 
 /* a comment's text, after ' or REM: a metacommand, or nothing to do */
 static void metacommand(const char *p, int line)
 {
-    static const char *names[] = {"$TITLE", "$VERSION"};
-    char **dest[] = {&meta_title, &meta_version};
+    static const char *names[] = {"$TITLE", "$VERSION", "$SAVEID"};
+    char **dest[] = {&meta_title, &meta_version, &meta_saveid};
     int i;
     while (*p == ' ' || *p == '\t')
         p++;
     if (*p != '$')
         return;
-    for (i = 0; i < 2; i++) {
+    for (i = 0; i < 3; i++) {
         size_t n = strlen(names[i]);
         const char *q;
         Buf b = {0};
@@ -80,6 +82,8 @@ static void metacommand(const char *p, int line)
             error_at(line, "$VERSION wants major.minor, such as '1.0'");
         if (i == 0 && strlen(b.s) > 63)
             warn_at(line, "$TITLE: only the first 63 characters are kept");
+        if (i == 2 && strlen(b.s) > 20)
+            warn_at(line, "$SAVEID: only the first 20 characters tell games apart");
         if (strchr(b.s, '"') || strchr(b.s, '\\'))
             error_at(line, "%s: the value cannot hold \" or \\", names[i]);
         free(*dest[i]);

@@ -1262,6 +1262,69 @@ static Stmt *statement(P *p)
             }
             return s;
         }
+        case KW_PLAYSOUND: {    /* PLAYSOUND snd [, [channel] [, [volume] [, [speed] [, loop]]]] */
+            int k;
+            s = new_stmt(p, S_PLAYSOUND, line);
+            s->a = expr(p);
+            for (k = 0; k < 4 && acceptop(p, ','); k++) {
+                Expr *e = NULL;
+                if (!at_end(p) && !isop(p, ',') && !iskw(p, KW_ELSE)) {
+                    e = expr(p);
+                    s->has[k] = 1;
+                }
+                vec_push(&s->items, e);
+            }
+            if (isop(p, ',')) {
+                error_at(line, "PLAYSOUND takes at most: sound, channel, volume, speed, loop");
+                sync_stmt(p);
+            }
+            return s;
+        }
+        case KW_STOPSOUND:      /* STOPSOUND / PAUSESOUND / RESUMESOUND [channel] */
+        case KW_PAUSESOUND:
+        case KW_RESUMESOUND:
+            s = new_stmt(p, S_SOUNDCMD, line);
+            s->ival = kw == KW_STOPSOUND ? 0 : kw == KW_PAUSESOUND ? 1 : 2;
+            if (!at_end(p) && !iskw(p, KW_ELSE))
+                s->a = expr(p);
+            return s;
+        case KW_SOUNDVOLUME:    /* SOUNDVOLUME volume [, channel] */
+            s = new_stmt(p, S_SOUNDVOLUME, line);
+            s->a = expr(p);
+            if (acceptop(p, ','))
+                s->b = expr(p);
+            return s;
+        case KW_SOUNDSPEED:     /* SOUNDSPEED speed, channel */
+            s = new_stmt(p, S_SOUNDSPEED, line);
+            s->a = expr(p);
+            if (!acceptop(p, ',')) {
+                error_at(line, "SOUNDSPEED takes a speed and a channel: SOUNDSPEED 1.5, 0");
+                sync_stmt(p);
+                return s;
+            }
+            s->b = expr(p);
+            return s;
+        case KW_SAVEDATA:       /* SAVEDATA file$, item [, item...]; an item may be a whole array a() */
+        case KW_LOADDATA:       /* LOADDATA file$, variable [, variable...] */
+            s = new_stmt(p, kw == KW_SAVEDATA ? S_SAVEDATA : S_LOADDATA, line);
+            s->a = expr(p);
+            if (!isop(p, ',')) {
+                error_at(line, "%s needs a file name and at least one %s: %s \"best\", score, name$",
+                         kw_names[kw], kw == KW_SAVEDATA ? "value" : "variable", kw_names[kw]);
+                sync_stmt(p);
+                return s;
+            }
+            while (acceptop(p, ',')) {
+                Expr *e = kw == KW_SAVEDATA ? expr(p) : lvalue(p);
+                if (!e)
+                    break;
+                vec_push(&s->items, e);
+            }
+            return s;
+        case KW_KILL:
+            s = new_stmt(p, S_KILL, line);
+            s->a = expr(p);
+            return s;
         case KW_POKE:
             s = new_stmt(p, S_POKE, line);
             s->a = expr(p);

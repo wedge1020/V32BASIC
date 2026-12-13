@@ -24,6 +24,12 @@ void bas_error(int code)
     case BAS_ERR_TYPE: m = "Type mismatch"; break;
     case BAS_ERR_STRSPACE: m = "Out of string space"; break;
     case BAS_ERR_STACK: m = "Out of stack space"; break;
+    case BAS_ERR_FILENAME: m = "Bad file name"; break;
+    case BAS_ERR_NOFILE: m = "File not found"; break;
+    case BAS_ERR_DISKFULL: m = "Disk full"; break;
+    case BAS_ERR_PASTEND: m = "Input past end of file"; break;
+    case BAS_ERR_NODEVICE: m = "Device unavailable"; break;
+    case BAS_ERR_DENIED: m = "Permission denied"; break;
     default: m = "Run-time error"; break;
     }
     bas_msg_end(m);
@@ -1582,7 +1588,93 @@ void bas_vsync(void)
 
 void bas_beep(void)
 {
+    select_sound(-1);           /* PLAYSOUND -1, , , , 1 may have left the BIOS sound looping */
+    set_sound_loop(0);
     play_sound(-1);
+}
+
+/* ---- sound ------------------------------------------------------------------- */
+
+static int bas_nsounds(void)
+{
+    asm { "in R0, CAR_NumberOfSounds" }
+}
+
+static void bas_check_channel(int ch)
+{
+    if (ch < 0 || ch >= sound_channels)
+        bas_error(BAS_ERR_ILLEGAL);
+}
+
+/* PLAYSOUND snd [, [channel] [, [volume] [, [speed] [, loop]]]]: sound -1 is the BIOS sound; with no
+   channel (or -1) the first stopped one plays it, and with none stopped nothing plays */
+void bas_playsound(int snd, int hch, int ch, int hv, float vol, int hs, float speed, int hl, int loop)
+{
+    if (snd < -1 || snd >= bas_nsounds())
+        bas_error(BAS_ERR_ILLEGAL);
+    if (!hch || ch == -1) {
+        for (ch = 0; ch < sound_channels; ch++)
+            if (get_channel_state(ch) == channel_stopped)
+                break;
+        if (ch == sound_channels)
+            return;
+    } else
+        bas_check_channel(ch);
+    stop_channel(ch);
+    select_sound(snd);
+    set_sound_loop(hl && loop != 0);    /* a channel takes its loop setting from the sound when it starts */
+    assign_channel_sound(ch, snd);
+    select_channel(ch);
+    set_channel_volume(hv ? vol : 1);
+    set_channel_speed(hs ? speed : 1);
+    play_channel(ch);
+}
+
+/* STOPSOUND (0), PAUSESOUND (1), RESUMESOUND (2) [channel]: one channel, or all of them */
+void bas_soundcmd(int what, int has, int ch)
+{
+    if (!has) {
+        if (what == 0)
+            stop_all_channels();
+        else if (what == 1)
+            pause_all_channels();
+        else
+            resume_all_channels();
+        return;
+    }
+    bas_check_channel(ch);
+    if (what == 0)
+        stop_channel(ch);
+    else if (what == 1) {
+        if (get_channel_state(ch) == channel_playing)
+            pause_channel(ch);
+    } else if (get_channel_state(ch) == channel_paused)
+        play_channel(ch);
+}
+
+void bas_soundvolume(float v, int has, int ch)
+{
+    if (!has) {
+        set_global_volume(v);
+        return;
+    }
+    bas_check_channel(ch);
+    select_channel(ch);
+    set_channel_volume(v);
+}
+
+void bas_soundspeed(float sp, int ch)
+{
+    bas_check_channel(ch);
+    select_channel(ch);
+    set_channel_speed(sp);
+}
+
+/* SOUNDSTATE(channel): 0 stopped, 1 paused, 2 playing */
+int bas_soundstate(int ch)
+{
+    bas_check_channel(ch);
+    return get_channel_state(ch) - channel_stopped;
 }
 
 /* ---- graphics --------------------------------------------------------------- */
@@ -1874,3 +1966,329 @@ static void bas_msg_end(const char *msg)
     bas_puts("Press any key to continue");
     bas_wait_end();
 }
+
+/* ---- the memory card --------------------------------------------------------------
+ * SAVEDATA and LOADDATA keep files on the card with v32cc's <v32card.h>: up to 16 files, each named with up to
+ * 24 characters, on a card signed with BAS_SAVEID (the program's '$SAVEID, else its title or name).  A file
+ * holds a magic word, then one tagged item after another: a tag (1 INTEGER, 2 SINGLE, 3 STRING, plus 256 for
+ * a whole array, followed by its element count), then the values; a string is its length and one character a
+ * word.  LOADDATA checks the whole file against its variables before it changes any of them. */
+#ifdef BAS_USE_CARD
+#include <errno.h>
+#include <sys/stat.h>
+#include <v32card.h>
+
+#ifndef BAS_SAVEID
+#define BAS_SAVEID "V32BASIC"
+#endif
+#define BAS_SAVE_MAGIC 0x56334253       /* "V3BS" */
+#define BAS_TAG_ARRAY 256
+
+static int bas_card_on;
+static char bas_fname[V32CARD_NAME_LEN + 1];
+static FILE *bas_sf;
+static int bas_sf_bad;
+static int *bas_lbuf, bas_llen, bas_lpos;
+
+int bas_cardstate(void)
+{
+    if (!bas_card_on) {
+        v32_card_use(BAS_SAVEID);
+        bas_card_on = 1;
+    }
+    return v32_card_state();
+}
+
+/* a file name as a C string: 1 to 24 characters */
+static const char *bas_cname(bstr name)
+{
+    int i;
+    if (name.len < 1 || name.len > V32CARD_NAME_LEN)
+        bas_error(BAS_ERR_FILENAME);
+    for (i = 0; i < name.len; i++) {
+        if (name.p[i] == 0)
+            bas_error(BAS_ERR_FILENAME);
+        bas_fname[i] = name.p[i];
+    }
+    bas_fname[i] = 0;
+    return bas_fname;
+}
+
+static void bas_card_error(int dflt)
+{
+    switch (errno) {
+    case ENODEV: bas_error(BAS_ERR_NODEVICE);
+    case EACCES: bas_error(BAS_ERR_DENIED);
+    case ENOSPC: bas_error(BAS_ERR_DISKFULL);
+    case ENOENT: bas_error(BAS_ERR_NOFILE);
+    case ENOMEM: bas_error(BAS_ERR_MEMORY);
+    }
+    bas_error(dflt);
+}
+
+int bas_fileexists(bstr name)
+{
+    struct stat st;
+    const char *n = bas_cname(name);
+    if (bas_cardstate() != V32CARD_READY)
+        return 0;
+    return stat(n, &st) == 0 ? -1 : 0;
+}
+
+void bas_kill(bstr name)
+{
+    const char *n = bas_cname(name);
+    int state = bas_cardstate();
+    if (state == V32CARD_NONE)
+        bas_error(BAS_ERR_NODEVICE);
+    if (state == V32CARD_FOREIGN)
+        bas_error(BAS_ERR_DENIED);
+    if (remove(n) != 0)
+        bas_error(BAS_ERR_NOFILE);
+}
+
+/* ---- SAVEDATA ---- */
+
+static void bas_sw(int w)
+{
+    if (fwrite(&w, sizeof(int), 1, bas_sf) != 1)
+        bas_sf_bad = 1;
+}
+
+void bas_save_begin(bstr name)
+{
+    const char *n = bas_cname(name);
+    bas_cardstate();
+    bas_sf = fopen(n, "w");
+    if (!bas_sf)
+        bas_card_error(BAS_ERR_NODEVICE);
+    bas_sf_bad = 0;
+    bas_sw(BAS_SAVE_MAGIC);
+}
+
+void bas_save_i(int v)
+{
+    bas_sw(1);
+    bas_sw(v);
+}
+
+static int bas_fbits(float v)
+{
+    union { float f; int i; } u;
+    u.f = v;
+    return u.i;
+}
+
+static float bas_bitsf(int v)
+{
+    union { float f; int i; } u;
+    u.i = v;
+    return u.f;
+}
+
+void bas_save_f(float v)
+{
+    bas_sw(2);
+    bas_sw(bas_fbits(v));
+}
+
+static void bas_save_chars(bstr s)
+{
+    int i;
+    bas_sw(s.len);
+    for (i = 0; i < s.len; i++)
+        bas_sw((unsigned char)s.p[i]);
+}
+
+void bas_save_s(bstr s)
+{
+    bas_sw(3);
+    bas_save_chars(s);
+}
+
+void bas_save_arr(bas_arr *a, int kind)
+{
+    int i;
+    if (!a->data)
+        bas_error(BAS_ERR_SUBSCRIPT);
+    bas_sw(kind | BAS_TAG_ARRAY);
+    bas_sw(a->total);
+    for (i = 0; i < a->total; i++) {
+        if (kind == 1)
+            bas_sw(((int *)a->data)[i]);
+        else if (kind == 2)
+            bas_sw(bas_fbits(((float *)a->data)[i]));
+        else
+            bas_save_chars(((bstr *)a->data)[i]);
+    }
+}
+
+void bas_save_end(void)
+{
+    int r = fclose(bas_sf);
+    bas_sf = NULL;
+    if (r != 0 || bas_sf_bad)
+        bas_card_error(BAS_ERR_DISKFULL);
+}
+
+/* ---- LOADDATA: begin reads the file, want checks it item by item, go starts over to assign ---- */
+
+static void bas_load_free(void)
+{
+    free(bas_lbuf);
+    bas_lbuf = NULL;
+    bas_llen = bas_lpos = 0;
+}
+
+static int bas_lw(void)
+{
+    if (bas_lpos >= bas_llen) {
+        bas_load_free();
+        bas_error(BAS_ERR_PASTEND);
+    }
+    return bas_lbuf[bas_lpos++];
+}
+
+void bas_load_begin(bstr name)
+{
+    const char *n = bas_cname(name);
+    FILE *f;
+    int cap = 0, got;
+    bas_cardstate();
+    bas_load_free();
+    f = fopen(n, "r");
+    if (!f)
+        bas_card_error(BAS_ERR_NOFILE);
+    do {
+        if (bas_llen == cap) {
+            int *nb;
+            cap = cap ? cap * 2 : 256;
+            nb = (int *)realloc(bas_lbuf, cap * sizeof(int));
+            if (!nb) {
+                fclose(f);
+                bas_load_free();
+                bas_error(BAS_ERR_MEMORY);
+            }
+            bas_lbuf = nb;
+        }
+        got = (int)fread(bas_lbuf + bas_llen, sizeof(int), cap - bas_llen, f);
+        bas_llen += got;
+    } while (got > 0);
+    fclose(f);
+    if (bas_llen < 1 || bas_lbuf[0] != BAS_SAVE_MAGIC) {
+        bas_load_free();
+        bas_error(BAS_ERR_TYPE);        /* not a SAVEDATA file */
+    }
+    bas_lpos = 1;
+}
+
+/* a tag that suits a variable of this kind: INTEGER and SINGLE take each other's numbers */
+static void bas_load_tag(int kind, int array)
+{
+    int tag = bas_lw();
+    int want = array ? BAS_TAG_ARRAY : 0;
+    if ((tag & BAS_TAG_ARRAY) != want || (tag & 255) < 1 || (tag & 255) > 3 ||
+        (((tag & 255) == 3) != (kind == 3))) {
+        bas_load_free();
+        bas_error(BAS_ERR_TYPE);
+    }
+}
+
+static void bas_load_skip(int tag)
+{
+    if (tag == 3) {
+        int n = bas_lw();
+        if (n < 0 || n > bas_llen - bas_lpos) {
+            bas_load_free();
+            bas_error(BAS_ERR_PASTEND);
+        }
+        bas_lpos += n;
+    } else
+        bas_lw();
+}
+
+void bas_load_want(int kind, bas_arr *a)
+{
+    int tagpos = bas_lpos, i, n;
+    bas_load_tag(kind, a != NULL);
+    if (!a) {
+        bas_load_skip(bas_lbuf[tagpos] & 255);
+        return;
+    }
+    n = bas_lw();
+    if (!a->data || n != a->total) {
+        bas_load_free();
+        bas_error(BAS_ERR_SUBSCRIPT);   /* DIM the array to the size it was saved with */
+    }
+    for (i = 0; i < n; i++)
+        bas_load_skip(bas_lbuf[tagpos] & 255);
+}
+
+void bas_load_go(void)
+{
+    bas_lpos = 1;
+}
+
+static float bas_load_num(void)
+{
+    int tag = bas_lbuf[bas_lpos++];
+    int v = bas_lbuf[bas_lpos++];
+    return tag == 2 ? bas_bitsf(v) : (float)v;
+}
+
+int bas_load_i(void)
+{
+    int tag = bas_lbuf[bas_lpos];
+    if (tag == 1) {
+        bas_lpos++;
+        return bas_lbuf[bas_lpos++];
+    }
+    return bas_cint(bas_load_num());
+}
+
+float bas_load_f(void)
+{
+    return bas_load_num();
+}
+
+static bstr bas_load_chars(void)
+{
+    int n = bas_lbuf[bas_lpos++], i;
+    char *p = bas_talloc(n);
+    for (i = 0; i < n; i++)
+        p[i] = (char)bas_lbuf[bas_lpos++];
+    return bas_mk(p, n);
+}
+
+bstr bas_load_s(void)
+{
+    bas_lpos++;
+    return bas_load_chars();
+}
+
+void bas_load_arr(bas_arr *a, int kind)
+{
+    int tag = bas_lbuf[bas_lpos] & 255, n, i;
+    bas_lpos += 2;
+    n = a->total;
+    for (i = 0; i < n; i++) {
+        if (kind == 3) {
+            int mark = bas_tmp_top;
+            bas_sset(&((bstr *)a->data)[i], bas_load_chars());
+            bas_tmp_top = mark;
+        } else {
+            int v = bas_lbuf[bas_lpos++];
+            float f = tag == 2 ? bas_bitsf(v) : (float)v;
+            if (kind == 1)
+                ((int *)a->data)[i] = tag == 1 ? v : bas_cint(f);
+            else
+                ((float *)a->data)[i] = f;
+        }
+    }
+}
+
+void bas_load_end(void)
+{
+    bas_load_free();
+}
+#endif

@@ -1,0 +1,7 @@
+Game over. Score: 3
+A new best score!
+Saved: best 3 after 1 games
+Press any key to continue
+Game over. Score: 3
+Saved: best 3 after 2 games
+Press any key to continue

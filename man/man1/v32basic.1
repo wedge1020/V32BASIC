@@ -26,6 +26,10 @@ PEEK, POKE, VARPTR and SADD work on 32-bit words, and the ASM statement
 writes a v32cc asm block (one quoted instruction per string, {n%} for a variable).
 TEXTURE("file.png") adds a cartridge texture; SPRITEDEF cuts sprites from it and
 SPRITE draws them, scaled, mirrored, turned or tinted (RGB and RGBA make colours).
+SOUNDFILE("file.wav") adds a cartridge sound for PLAYSOUND, STOPSOUND, PAUSESOUND,
+RESUMESOUND, SOUNDVOLUME and SOUNDSPEED on the console's 16 channels.
+SAVEDATA and LOADDATA keep numbers, strings and arrays in files on the memory card
+(KILL, FILEEXISTS and CARDSTATE too), signed with the \(aq$SAVEID: name.
 See
 .I docs/USAGE.md
 for the dialect, the console extensions and the differences from QBasic.
@@ -66,7 +70,11 @@ output, have v32cc write packrom's ROM definition to
 .B TEXTURE
 file as a
 .I .vtex
-for png2vircon to make).
+for png2vircon to make, each
+.B SOUNDFILE
+file as a
+.I .vsnd
+for wav2vircon).
 .TP
 .BR \-\-bounds\-check ", " \-\-no\-bounds\-check
 Check array subscripts at run time (the default), or not.

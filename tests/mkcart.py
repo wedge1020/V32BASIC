@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
-"""mkcart.py IN.vbin OUT.v32 [TEXTURE ...] -- wraps a VBIN in a V32 cartridge, enough for
-v32sim to run the tests. Each TEXTURE is a .png (8 bits per channel, not interlaced) or a
-.vtex, in the order the program numbers them (TEXTURE("...") in order of first use).
-No sounds. Real cartridges are made with png2vircon and packrom."""
-import struct, sys, zlib
+"""mkcart.py IN.vbin OUT.v32 [TEXTURE ...] [SOUND ...] -- wraps a VBIN in a V32 cartridge,
+enough for v32sim to run the tests. Each TEXTURE is a .png (8 bits per channel, not
+interlaced) or a .vtex, each SOUND a .wav (16-bit PCM, 44100 Hz, mono or stereo) or a .vsnd,
+each kind in the order the program numbers them (TEXTURE("...") and SOUNDFILE("...") in
+order of first use). Real cartridges are made with png2vircon, wav2vircon and packrom.
+
+mkcart.py --blank-card OUT.memc -- writes an empty memory card for v32sim -M."""
+import struct, sys, wave, zlib
 
 def png_rgba(path):
     data = open(path, "rb").read()
@@ -66,20 +69,42 @@ def texture(path):
         sys.exit("mkcart.py: %s: textures are 1x1 to 1024x1024" % path)
     return b"V32-VTEX" + struct.pack("<II", w, h) + pix
 
+def sound(path):
+    if path.lower().endswith(".vsnd"):
+        return open(path, "rb").read()
+    w = wave.open(path, "rb")
+    chans, width, rate, n = w.getnchannels(), w.getsampwidth(), w.getframerate(), w.getnframes()
+    if width != 2 or rate != 44100 or chans not in (1, 2) or n < 1:
+        sys.exit("mkcart.py: %s: sounds are 16-bit PCM at 44100 Hz, mono or stereo" % path)
+    frames = w.readframes(n)
+    out = bytearray(b"V32-VSND" + struct.pack("<I", n))
+    for i in range(n):
+        if chans == 1:
+            left = right = frames[2 * i:2 * i + 2]
+        else:
+            left, right = frames[4 * i:4 * i + 2], frames[4 * i + 2:4 * i + 4]
+        out += left + right
+    return bytes(out)
+
 def main():
+    if len(sys.argv) == 3 and sys.argv[1] == "--blank-card":
+        open(sys.argv[2], "wb").write(b"V32-MEMC" + bytes(4 * 262144))
+        return
     if len(sys.argv) < 3:
-        sys.exit("usage: mkcart.py IN.vbin OUT.v32 [TEXTURE.png|.vtex ...]")
+        sys.exit("usage: mkcart.py IN.vbin OUT.v32 [TEXTURE.png|.vtex ...] [SOUND.wav|.vsnd ...]")
     vbin = open(sys.argv[1], "rb").read()
-    texs = [texture(p) for p in sys.argv[3:]]
-    video = b"".join(texs)
+    files = sys.argv[3:]
+    texs = [texture(p) for p in files if not p.lower().endswith((".wav", ".vsnd"))]
+    snds = [sound(p) for p in files if p.lower().endswith((".wav", ".vsnd"))]
+    video, audio = b"".join(texs), b"".join(snds)
     hdr = b"V32-CART" + struct.pack("<II", 1, 0) + b"v32basic test".ljust(64, b"\0")
     hdr += struct.pack("<II", 1, 0)            # ROM version and revision
-    hdr += struct.pack("<II", len(texs), 0)    # textures, sounds
+    hdr += struct.pack("<II", len(texs), len(snds))
     prog = 128
     vstart = prog + len(vbin)
-    end = vstart + len(video)
-    hdr += struct.pack("<IIIIII", prog, len(vbin), vstart, len(video), end, 0)
+    astart = vstart + len(video)
+    hdr += struct.pack("<IIIIII", prog, len(vbin), vstart, len(video), astart, len(audio))
     hdr = hdr.ljust(128, b"\0")
-    open(sys.argv[2], "wb").write(hdr + vbin + video)
+    open(sys.argv[2], "wb").write(hdr + vbin + video + audio)
 
 main()

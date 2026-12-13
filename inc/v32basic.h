@@ -54,7 +54,9 @@ enum {
     X(ON) X(OPTION) X(OR) X(PRINT) X(PSET) X(PRESET) X(CIRCLE) X(RANDOMIZE) X(READ) X(REDIM) \
     X(REM) X(RESTORE) X(RETURN) X(SCREEN) X(SELECT) X(SHARED) X(SINGLE) X(SLEEP) X(STATIC) X(STEP) \
     X(STOP) X(STRING) X(SUB) X(SWAP) X(THEN) X(TO) X(TYPE) X(UNTIL) X(USING) X(WEND) X(WHILE) \
-    X(XOR) X(BEEP) X(VSYNC) X(WIDTH) X(KEY) X(DEFFN_UNUSED) X(POKE) X(ASM) X(SPRITE) X(SPRITEDEF)
+    X(XOR) X(BEEP) X(VSYNC) X(WIDTH) X(KEY) X(DEFFN_UNUSED) X(POKE) X(ASM) X(SPRITE) X(SPRITEDEF) \
+    X(PLAYSOUND) X(STOPSOUND) X(PAUSESOUND) X(RESUMESOUND) X(SOUNDVOLUME) X(SOUNDSPEED) \
+    X(SAVEDATA) X(LOADDATA) X(KILL)
 
 enum {
 #define KWENUM(n) KW_##n,
@@ -87,6 +89,7 @@ typedef struct {
 void lex_file(const char *src, TokList *out);
 extern char *meta_title;           /* '$TITLE: metacommand, or NULL */
 extern char *meta_version;         /* '$VERSION: */
+extern char *meta_saveid;          /* '$SAVEID: the memory card signature */
 
 /* ---- types --------------------------------------------------------------- */
 enum { TY_NONE, TY_INT, TY_SNG, TY_STR, TY_REC };
@@ -148,7 +151,8 @@ enum {
     S_ONGOTO, S_SELECT, S_DIM, S_REDIM, S_ERASE, S_CALL, S_END, S_STOP, S_EXIT, S_LABEL,
     S_CLS, S_LOCATE, S_COLOR, S_DATA, S_READ, S_RESTORE, S_RANDOMIZE, S_SWAP, S_SLEEP,
     S_PSET, S_LINE, S_CIRCLE, S_BEEP, S_VSYNC, S_SCREEN, S_NOP, S_CONST, S_SHARED,
-    S_POKE, S_ASM, S_MIDSET, S_SPRITEDEF, S_SPRITE
+    S_POKE, S_ASM, S_MIDSET, S_SPRITEDEF, S_SPRITE, S_PLAYSOUND, S_SOUNDCMD, S_SOUNDVOLUME,
+    S_SOUNDSPEED, S_SAVEDATA, S_LOADDATA, S_KILL
 };
 
 typedef struct Stmt Stmt;
@@ -256,6 +260,8 @@ typedef struct {
     int option_base;
     char deftype[26];       /* TY_* per first letter */
     Vec textures;           /* char*: TEXTURE("file") paths, in order of first use */
+    Vec sounds;             /* char*: SOUNDFILE("file") paths */
+    int uses_card;          /* SAVEDATA, LOADDATA, KILL, CARDSTATE, FILEEXISTS */
 } Program;
 
 /* ---- parse.c, sema.c, emit.c -------------------------------------------- */

@@ -247,6 +247,8 @@ static char *builtin_call(Expr *e)
         return xprintf("%s(&%s, %s)", b->cfunc, var_ref(a0->sym), e->args.n == 2 ? ce(e->args.v[1]) : "1");
     if (!strcmp(b->name, "TEXTURE"))
         return xprintf("BAS_TEX%ld", e->ival);
+    if (!strcmp(b->name, "SOUNDFILE"))
+        return xprintf("BAS_SND%ld", e->ival);
     if (!strcmp(b->name, "VARPTR"))
         return xprintf("((int)&%s)", ce(a0));
     if (!strcmp(b->name, "SADD"))
@@ -621,6 +623,12 @@ static int const_sign(Expr *e)
     return 0;
 }
 
+/* SAVEDATA's tag for a value of this type: 1 INTEGER, 2 SINGLE, 3 STRING */
+static int data_kind(Type t)
+{
+    return t.k == TY_STR ? 3 : t.k == TY_SNG ? 2 : 1;
+}
+
 static int stmt_makes_tmp(Stmt *s)
 {
     int k;
@@ -939,6 +947,70 @@ static void emit_stmt(Stmt *s)
                 s->has[0], arg[0], s->has[1], arg[1], s->has[2], arg[2], s->has[3], arg[3]);
         return;
     }
+    case S_PLAYSOUND:
+    case S_SOUNDCMD:
+    case S_SOUNDVOLUME:
+    case S_SOUNDSPEED:
+    case S_KILL:
+        if (stmt_makes_tmp(s)) {
+            ind();
+            fputs("bas_tmp_top = _tm;\n", out);
+        }
+        ind();
+        if (s->kind == S_PLAYSOUND) {
+            int k;
+            fprintf(out, "bas_playsound(%s", ce(s->a));
+            for (k = 0; k < 4; k++) {
+                int has = k < s->items.n && s->items.v[k];
+                fprintf(out, ", %d, %s", has, has ? ce(s->items.v[k]) : "0");
+            }
+            fputs(");\n", out);
+        } else if (s->kind == S_SOUNDCMD)
+            fprintf(out, "bas_soundcmd(%d, %d, %s);\n", (int)s->ival, s->a != NULL, s->a ? ce(s->a) : "0");
+        else if (s->kind == S_SOUNDVOLUME)
+            fprintf(out, "bas_soundvolume(%s, %d, %s);\n", ce(s->a), s->b != NULL, s->b ? ce(s->b) : "0");
+        else if (s->kind == S_SOUNDSPEED)
+            fprintf(out, "bas_soundspeed(%s, %s);\n", ce(s->a), ce(s->b));
+        else
+            fprintf(out, "bas_kill(%s);\n", ce(s->a));
+        return;
+    case S_SAVEDATA:
+    case S_LOADDATA: {
+        int k;
+        if (stmt_makes_tmp(s) || s->kind == S_LOADDATA) {
+            ind();
+            fputs("bas_tmp_top = _tm;\n", out);
+        }
+        ind();
+        fprintf(out, "bas_%s_begin(%s);\n", s->kind == S_SAVEDATA ? "save" : "load", ce(s->a));
+        if (s->kind == S_LOADDATA) {
+            for (k = 0; k < s->items.n; k++) {
+                Expr *e = s->items.v[k];
+                int whole = e->kind == E_APPLY && e->noargs;
+                ind();
+                fprintf(out, "bas_load_want(%d, %s%s);\n", data_kind(e->ty), whole ? "&" : "",
+                        whole ? var_ref(e->sym) : "0");
+            }
+            ind();
+            fputs("bas_load_go();\n", out);
+        }
+        for (k = 0; k < s->items.n; k++) {
+            Expr *e = s->items.v[k];
+            int kind = data_kind(e->ty);
+            if (e->kind == E_APPLY && e->noargs) {
+                ind();
+                fprintf(out, "bas_%s_arr(&%s, %d);\n", s->kind == S_SAVEDATA ? "save" : "load", var_ref(e->sym),
+                        kind);
+            } else if (s->kind == S_SAVEDATA) {
+                ind();
+                fprintf(out, "bas_save_%c(%s);\n", "ifs"[kind - 1], ce(e));
+            } else
+                assign(e, kind == 1 ? "bas_load_i()" : kind == 2 ? "bas_load_f()" : "bas_load_s()", ty_of(e->ty.k));
+        }
+        ind();
+        fprintf(out, "bas_%s_end();\n", s->kind == S_SAVEDATA ? "save" : "load");
+        return;
+    }
     case S_POKE:
         if (makes_tmp(s->a) || makes_tmp(s->b)) {
             ind();
@@ -1229,6 +1301,21 @@ void emit_program(Program *p, FILE *f, EmitOpts *o)
         fprintf(out, "#version %s\n", meta_version);
     for (i = 0; i < p->textures.n; i++)
         fprintf(out, "#texture BAS_TEX%d \"%s\"\n", i, (char *)p->textures.v[i]);
+    for (i = 0; i < p->sounds.n; i++)
+        fprintf(out, "#sound BAS_SND%d \"%s\"\n", i, (char *)p->sounds.v[i]);
+    if (p->uses_card) {
+        /* the memory card's signature: '$SAVEID, else the title, else the file's name */
+        Buf id = {0};
+        const char *src = meta_saveid ? meta_saveid : meta_title ? meta_title : o->src_name;
+        int n = meta_saveid || meta_title ? (int)strlen(src) : (int)strcspn(src, ".");
+        if (n > 20)
+            n = 20;
+        for (j = 0; j < n; j++)
+            if (src[j] != '"' && src[j] != '\\')
+                buf_putc(&id, src[j]);
+        fprintf(out, "#define BAS_USE_CARD 1\n#define BAS_SAVEID \"%s\"\n", id.s ? id.s : "V32BASIC");
+        free(id.s);
+    }
     fputs("#include \"basrt.h\"\n\n", out);
     for (i = 0; i < p->recs.n; i++) {
         RecDef *r = p->recs.v[i];

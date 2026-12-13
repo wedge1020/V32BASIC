@@ -20,7 +20,7 @@ v32basic [options] PROGRAM.bas [-o OUT]
 | `--keep-c` | keep the intermediate `.c` when the output is `.asm` or `.vbin` |
 | `--cc=PATH`, `--as=PATH` | the v32cc and v32as to run (else `$V32CC`/`$V32AS`, the directory of `v32basic`, `PATH`) |
 | `--cc-opt=OPT` | pass one option to v32cc (repeatable) |
-| `--rom-xml=FILE` | with `.asm` or `.vbin` output: v32cc also writes packrom's ROM definition (title, version, `TEXTURE` files) to FILE (see "Textures and sprites") |
+| `--rom-xml=FILE` | with `.asm` or `.vbin` output: v32cc also writes packrom's ROM definition (title, version, `TEXTURE` and `SOUNDFILE` files) to FILE (see "Textures and sprites") |
 | `--bounds-check` / `--no-bounds-check` | check array subscripts (default) or not |
 | `--kbd-port=N` | gamepad port of the v32kbd keyboard, 0 to 3 (default 1; 0 = no keyboard) |
 | `--tmp-words=N` | string scratch space in words (default 16384) |
@@ -50,7 +50,8 @@ Errors and warnings are `FILE:LINE: error: ...`, and nothing is written when the
   are called before or after their definition. `DECLARE` lines are accepted and ignored.
 - Metacommands are comments, as in QBasic: `'$TITLE: 'Space Shooter'` and `'$VERSION: '1.2'`
   (also after `REM`) set the cartridge's title and version (`major.minor`) in the ROM definition.
-  Other `$` comments, such as `'$DYNAMIC`, are ignored.
+  `'$SAVEID: 'name'` names the program's memory card (see "Sound and saves"). Other `$` comments,
+  such as `'$DYNAMIC`, are ignored.
 - The program ends at `END`, `STOP`, `SYSTEM` or the last line. The screen then shows
   "Press any key to continue"; a key (or START) restarts the cartridge.
 
@@ -112,6 +113,8 @@ procedures, with labels local to each procedure.
 | input | `INPUT ["prompt";|,] v1, v2$ ...` (`?Redo from start` on a bad entry), `LINE INPUT ["prompt";] v$` |
 | graphics | `SCREEN n`, `PSET (x, y)[, c]`, `PRESET`, `LINE [(x1, y1)]-(x2, y2)[, c][, B|BF]`, `CIRCLE (x, y), r[, c]` |
 | sprites | `SPRITEDEF n, texture, (x1, y1)-(x2, y2)[, (hotx, hoty)]`, `SPRITE n, (x, y)[, scalex][, scaley][, angle][, tint]` (see "Textures and sprites") |
+| sound | `PLAYSOUND snd[, channel][, volume][, speed][, loop]`, `STOPSOUND [channel]`, `PAUSESOUND [channel]`, `RESUMESOUND [channel]`, `SOUNDVOLUME volume[, channel]`, `SOUNDSPEED speed, channel` (see "Sound and saves") |
+| saves | `SAVEDATA file$, value, ...`, `LOADDATA file$, variable, ...`, `KILL file$` (see "Sound and saves") |
 | memory | `POKE address, value` (see "Memory and assembly") |
 | assembly | `ASM "instruction" [, "instruction"...]` (see "Memory and assembly") |
 | other | `RANDOMIZE [seed]`, `SLEEP [seconds]`, `BEEP`, `END`, `STOP`, `SYSTEM`; `WIDTH` and `KEY` are accepted and ignored |
@@ -127,6 +130,7 @@ Arrays: `LBOUND(a[, dimension]) UBOUND(a[, dimension])` (the array by its bare n
 dimensions count from 1).
 Memory: `PEEK(address) VARPTR(variable) SADD(string$)`.
 Colours and textures: `RGB(r, g, b) RGBA(r, g, b, a) TEXTURE("file.png")` (see "Textures and sprites").
+Sound and saves: `SOUNDFILE("file.wav") SOUNDSTATE(channel) CARDSTATE FILEEXISTS(file$)` (see "Sound and saves").
 
 ## PRINT USING
 
@@ -227,6 +231,72 @@ packrom game.xml -o game.v32
 (The tests build cartridges with `tests/mkcart.py IN.vbin OUT.v32 sheet.png ...`, which
 converts 8-bit PNGs itself; it is enough for v32sim.)
 
+## Sound and saves
+
+A cartridge carries up to 1024 sounds (16-bit WAV files at 44100 Hz), played on 16 channels at
+once. The memory card keeps up to 16 small files for the program, from one run to the next.
+
+```basic
+'$SAVEID: 'Space Shooter'                       ' the card's owner (default: the title)
+CONST LASER = SOUNDFILE("sfx/laser.wav")        ' a file beside the program
+IF FILEEXISTS("best") THEN LOADDATA "best", best, best$
+...
+PLAYSOUND LASER                                 ' on the first free channel
+...
+IF score > best THEN best = score: best$ = name$: SAVEDATA "best", best, best$
+```
+
+Sound:
+
+- `SOUNDFILE("file")` is the sound's number, fixed when the program is translated, like
+  `TEXTURE`: the first file named is 0. V32BASIC writes a `#sound` line for each file; `-1` is
+  the console's own beep (`BEEP` plays it).
+- `PLAYSOUND snd[, channel][, volume][, speed][, loop]` starts the sound from its beginning; any of
+  the last four can be left empty. With no channel (or -1) the first stopped channel plays it, and
+  when all 16 are busy nothing plays. A channel (0 to 15) is stopped first. Volume and speed
+  default to 1 (2 is twice as loud or fast, and an octave higher); a non-zero `loop` repeats the
+  sound until it is stopped.
+- `STOPSOUND`, `PAUSESOUND` and `RESUMESOUND` act on one channel, or on all of them with no
+  argument. `SOUNDVOLUME v` sets the volume of everything (0 to 2), `SOUNDVOLUME v, ch` one
+  channel's; `SOUNDSPEED s, ch` changes a channel's speed while it plays.
+- `SOUNDSTATE(ch)` is 0 stopped, 1 paused, 2 playing.
+- A sound number the cartridge does not have, or a channel outside 0..15, is
+  `Illegal function call`.
+
+Saves:
+
+- `SAVEDATA file$, item, ...` writes a file of numbers and strings: any expressions, and whole
+  arrays written `name()`. Saving again replaces the file. Names are 1 to 24 characters.
+- `LOADDATA file$, variable, ...` reads them back, in the same order, into variables, array
+  elements, fields or whole arrays (`name()`, already `DIM`med to the size that was saved). It
+  checks the whole file first, so on an error no variable has changed. A file may hold more
+  items than are read; INTEGER and SINGLE values load into either type; a string where a number
+  is read (or the other way round) is `Type mismatch`. A `TYPE` variable is saved and loaded
+  by its fields.
+- `KILL file$` removes a file. `FILEEXISTS(file$)` is -1 if the program's card holds it, else 0.
+- `CARDSTATE` is 0 with no card, 1 when the card is the program's, 2 when it is blank (it becomes
+  the program's on the first `SAVEDATA`), 3 when it holds another game's data. A Vircon32 card
+  belongs to one game: another game's card is only read as empty and is never written.
+- The card's owner is the `'$SAVEID` name, else the `'$TITLE`, else the program's file name;
+  only its first 20 characters count. Keep it the same from one version of a game to the next.
+- Errors: no card is `Device unavailable`, another game's card `Permission denied`, a missing
+  file `File not found`, a full card (256K words) `Disk full`, a file cut short
+  `Input past end of file`, a bad name `Bad file name`. Check `CARDSTATE` first to avoid them.
+- The files use v32cc's `<v32card.h>`; programs with no card statement do not include it.
+
+Building the cartridge: `--rom-xml` lists the sounds too, as `.vsnd` files beside the definition,
+which `wav2vircon` makes:
+
+```sh
+v32basic game.bas -o game.vbin --rom-xml=game.xml
+png2vircon gfx/sheet.png -o sheet.vtex
+wav2vircon sfx/laser.wav -o laser.vsnd
+packrom game.xml -o game.v32
+```
+
+(`tests/mkcart.py` packs `.wav` files as well, and `tests/mkcart.py --blank-card card.memc` makes
+an empty card for `v32sim -M card.memc`.)
+
 ## Keys
 
 The keyboard is a v32kbd on gamepad port 1 (`--kbd-port`). `INKEY$` gives one character, or two
@@ -287,8 +357,8 @@ is part of the instruction; QBasic's `INP` and `OUT` are not provided.
 ## Run-time errors
 
 Subscript out of range, Division by zero, Illegal function call, Out of DATA, RETURN without
-GOSUB, Out of string space, Out of memory and Out of stack space print QBasic's message and end
-the program. There is no `ON ERROR`. The BASIC line is not printed; with `-g`, v32sim's debugger
+GOSUB, Out of string space, Out of memory, Out of stack space and the memory card's errors (see
+"Sound and saves") print QBasic's message and end the program. There is no `ON ERROR`. The BASIC line is not printed; with `-g`, v32sim's debugger
 and v32prof map addresses to `prog.bas:LINE`.
 
 ## Differences from QBasic 1.1
@@ -306,9 +376,9 @@ and v32prof map addresses to `prog.bas:LINE`.
   assigns to such a copy, the new buffer is not freed until the program ends.
 - `INKEY$` waits for the next frame when no key is waiting (see "The screen").
 - Not supported yet: `OPEN`/`CLOSE`/`PRINT #`/`INPUT #` and the other file
-  statements, `ON ERROR`/`RESUME`/`ERR`, `STATIC`, fixed-length strings (`STRING * n` is accepted
+  statements (`SAVEDATA`/`LOADDATA` keep data on the memory card), `ON ERROR`/`RESUME`/`ERR`, `STATIC`, fixed-length strings (`STRING * n` is accepted
   as a variable-length string with a warning), string fields in `TYPE`,
-  `DEF SEG`, `INP`/`OUT` (use `ASM`), `PLAY`/`SOUND`, `VIEW`/`WINDOW`/`PAINT`/
+  `DEF SEG`, `INP`/`OUT` (use `ASM`), `PLAY`/`SOUND` (cartridge sounds and `PLAYSOUND` instead), `VIEW`/`WINDOW`/`PAINT`/
   `DRAW`/`GET`/`PUT`/`PALETTE`/`POINT` (cartridge textures and `SPRITE` take the place of
   `GET`/`PUT`), `CIRCLE` arcs and aspect, `COMMON`/`CHAIN`/`SHELL`,
   `TIME$`/`DATE$`, `INPUT$`, `ENVIRON$`, `COMMAND$`.
