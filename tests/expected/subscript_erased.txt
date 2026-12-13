@@ -1,0 +1,4 @@
+before 7
+again 0
+Subscript out of range
+Press any key to continue

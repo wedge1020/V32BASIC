@@ -1262,6 +1262,26 @@ static Stmt *statement(P *p)
             }
             return s;
         }
+        case KW_DRAWTEXT: {     /* DRAWTEXT (x, y), text$ [, [scale] [, tint]] */
+            int k;
+            s = new_stmt(p, S_DRAWTEXT, line);
+            coord(p, &s->b, &s->c);
+            expectop(p, ',');
+            s->a = expr(p);
+            for (k = 0; k < 2 && acceptop(p, ','); k++) {
+                Expr *e = NULL;
+                if (!at_end(p) && !isop(p, ',') && !iskw(p, KW_ELSE)) {
+                    e = expr(p);
+                    s->has[k] = 1;
+                }
+                vec_push(&s->items, e);
+            }
+            if (isop(p, ',')) {
+                error_at(line, "DRAWTEXT takes at most: (x, y), text, scale, tint");
+                sync_stmt(p);
+            }
+            return s;
+        }
         case KW_PLAYSOUND: {    /* PLAYSOUND snd [, [channel] [, [volume] [, [speed] [, loop]]]] */
             int k;
             s = new_stmt(p, S_PLAYSOUND, line);

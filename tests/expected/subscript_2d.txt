@@ -1,0 +1,3 @@
+before
+Subscript out of range
+Press any key to continue

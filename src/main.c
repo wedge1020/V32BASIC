@@ -31,7 +31,9 @@ static void usage(FILE *f)
           "  --as=PATH          v32as to run (default: $V32AS, beside v32basic, or PATH)\n"
           "  --cc-opt=OPT       pass OPT to v32cc (repeatable)\n"
           "  --rom-xml=FILE     with .asm or .vbin output: have v32cc write packrom's ROM\n"
-          "                     definition (title, version, TEXTURE files) to FILE\n"
+          "                     definition (title, version, TEXTURE and SOUNDFILE files)\n"
+          "                     to FILE, and write Make.sh and Make.bat beside the program\n"
+          "  --no-build-scripts with --rom-xml: do not write Make.sh and Make.bat\n"
           "\n"
           "Run-time options (costs that are off unless asked for are marked):\n"
           "  --bounds-check     check array subscripts (the default)\n"
@@ -46,23 +48,6 @@ static void usage(FILE *f)
           "  --version          print the version\n"
           "  --help             this text\n",
           f);
-}
-
-static char *read_file(const char *path)
-{
-    FILE *f = fopen(path, "rb");
-    long n;
-    char *s;
-    if (!f)
-        fatal("cannot open %s", path);
-    fseek(f, 0, SEEK_END);
-    n = ftell(f);
-    fseek(f, 0, SEEK_SET);
-    s = xcalloc(1, n + 2);
-    if (n > 0 && fread(s, 1, n, f) != (size_t)n)
-        fatal("cannot read %s", path);
-    fclose(f);
-    return s;
 }
 
 static int ends_with(const char *s, const char *suf)
@@ -156,6 +141,20 @@ static int run(char **argv)
     return WIFEXITED(st) ? WEXITSTATUS(st) : 1;
 }
 
+/* makes the folders of a file's path that are missing (obj/ in -o obj/game.vbin) */
+static void make_parent(const char *path)
+{
+    char *d = xstrdup(path), *p;
+    for (p = d + 1; *p; p++)
+        if (*p == '/') {
+            *p = 0;
+            if (!is_dir(d))
+                mkdir(d, 0777);
+            *p = '/';
+        }
+    free(d);
+}
+
 /* the folder of a path, resolved; NULL if it cannot be */
 static char *real_dir(const char *path)
 {
@@ -195,14 +194,14 @@ static void file_paths(Program *prog, const char *in, const char *cfile)
 int main(int argc, char **argv)
 {
     const char *in = NULL, *out = NULL, *cc = NULL, *as = NULL, *romxml = NULL;
-    Vec ccopts = {0};
+    Vec ccopts = {0}, passed = {0}, tex0 = {0}, snd0 = {0};
     EmitOpts o;
     int i, debug = 0, keep_c = 0, no_markers = 0;
     char *src, *cfile;
     TokList toks = {0};
     Program *prog;
     FILE *f;
-    int want_asm, want_vbin;
+    int want_asm, want_vbin, scripts = 1;
 
     memset(&o, 0, sizeof o);
     o.bounds_check = 1;
@@ -225,6 +224,10 @@ int main(int argc, char **argv)
             out = argv[i];
         } else if (!strcmp(a, "-g"))
             debug = 1;
+        else if (!strcmp(a, "--build-scripts"))
+            scripts = 1;
+        else if (!strcmp(a, "--no-build-scripts"))
+            scripts = 0;
         else if (!strcmp(a, "--no-line-markers"))
             no_markers = 1;
         else if (!strcmp(a, "--keep-c"))
@@ -272,6 +275,18 @@ int main(int argc, char **argv)
         fatal("--gosub-depth is at least 1");
     if (!out)
         out = replace_ext(in, ".c");
+    /* the options Make.sh passes on: all but the files and what the script sets itself */
+    for (i = 1; i < argc; i++) {
+        const char *a = argv[i];
+        if (!strcmp(a, "-o")) {
+            i++;
+            continue;
+        }
+        if (a == in || !strncmp(a, "--rom-xml=", 10) || !strcmp(a, "--build-scripts") ||
+            !strcmp(a, "--no-build-scripts") || !strcmp(a, "--keep-c"))
+            continue;
+        vec_push(&passed, (void *)a);
+    }
     want_vbin = ends_with(out, ".vbin");
     want_asm = want_vbin || ends_with(out, ".asm");
     if (!want_asm && !ends_with(out, ".c"))
@@ -288,7 +303,7 @@ int main(int argc, char **argv)
         const char *slash = strrchr(in, '/');
         o.src_name = slash ? slash + 1 : in;
     }
-    src = read_file(in);
+    src = read_source(in, 0);
     lex_file(src, &toks);
     if (g_errors)
         return 1;
@@ -300,6 +315,13 @@ int main(int argc, char **argv)
         return 1;
 
     cfile = want_asm ? replace_ext(out, ".c") : xstrdup(out);
+    make_parent(cfile);
+    if (romxml)
+        make_parent(romxml);
+    for (i = 0; i < prog->textures.n; i++)
+        vec_push(&tex0, prog->textures.v[i]);
+    for (i = 0; i < prog->sounds.n; i++)
+        vec_push(&snd0, prog->sounds.v[i]);
     file_paths(prog, in, cfile);
     f = fopen(cfile, "w");
     if (!f)
@@ -341,6 +363,8 @@ int main(int argc, char **argv)
             remove(cfile);
         if (rc != 0)
             return rc;
+        if (romxml && scripts)
+            write_build_scripts(in, &passed, &tex0, &snd0, romxml, debug);
         if (!want_vbin)
             return 0;
         n = 0;

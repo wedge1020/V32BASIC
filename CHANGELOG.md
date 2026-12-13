@@ -4,6 +4,25 @@ Newest first. The version string is `V32BASIC_VERSION` in `inc/v32basic.h` (`v32
 
 ## 2026-12-13 (version `20261213-dev`; the pilot)
 
+- Added for the V32BASIC tutorials in v32ref (pong, snake, the scroller, and chapter examples):
+  `DRAWTEXT (x, y), text$[, scale][, tint]` (the BIOS font at a pixel position, over what is
+  drawn), `PADPRESSED(button[, port])` (-1 on the frame a button goes down) and
+  `PADHELD(button[, port])` (frames held), the `'$INCLUDE: 'file'` metacommand (relative to the
+  including file, 16 deep, errors name the file), and `ASC(s$, n)`.
+- `--rom-xml` also writes `Make.sh` and `Make.bat` beside the program (as v32cc's do: `obj/`,
+  `bin/`, v32opt unless `NO_OPT=1`, every texture and sound converted, never over a script
+  v32basic did not write); `--no-build-scripts` turns that off.
+- `DATA`: `&H` and `&O` items, empty items read as 0 or "", and a word or quoted string `READ`
+  into a number stops with `Syntax error` (QBasic's error 2) instead of reading 0.
+- Subscript checks are one unsigned comparison per dimension (an `ERASE`d array is still out
+  of range): the scroller spends noticeably less time in `bas_ix1` and `bas_ix2`.
+- A by-reference argument of another numeric type (an `INTEGER` passed to a `SINGLE`
+  parameter) is passed as a converted copy, as in QBasic, instead of being refused.
+- Fixed: a `SUB` or `FUNCTION` called every frame that built strings ran out of string space,
+  because procedures did not give back their string temporaries on exit (pong's game-over screen).
+- `-o` and `--rom-xml` create missing folders (`obj/`).
+- New tests `data_read`, `subscript_low`, `subscript_erased`, `subscript_2d`.
+
 - Sound: `SOUNDFILE("file.wav")` (a sound number fixed at translation; v32basic writes v32cc's
   `#sound` lines and `--rom-xml` lists them), `PLAYSOUND snd[, channel][, volume][, speed][, loop]`
   (the first free channel by default), `STOPSOUND`, `PAUSESOUND`, `RESUMESOUND` (one channel or

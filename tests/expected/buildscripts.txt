@@ -1,0 +1,14 @@
+Make.bat Make.sh game.bas gfx obj sfx 
+"$V32BASIC" --no-bounds-check -g --tmp-words=4096 game.bas -o obj/game.asm --rom-xml=obj/game.xml --no-build-scripts || abort_build
+v32as -c -g obj/game.asm -o obj/game.vbin || abort_build
+"$TEXCONV" gfx/sheet.png -o obj/sheet.vtex || abort_build
+"$SNDCONV" sfx/beep.wav -o obj/beep.vsnd || abort_build
+"$PACKROM" obj/game.xml -o bin/game.v32 || abort_build
+"%V32BASIC%" --no-bounds-check -g --tmp-words=4096 game.bas -o obj\game.asm --rom-xml=obj\game.xml --no-build-scripts || goto :failed
+"%TEXCONV%" gfx\sheet.png -o obj\sheet.vtex || goto :failed
+"%SNDCONV%" sfx\beep.wav -o obj\beep.vsnd || goto :failed
+"%PACKROM%" obj\game.xml -o bin\game.v32 || goto :failed
+Make.sh is executable
+v32basic: warning: ./Make.sh was not written by v32basic: not replacing it (--no-build-scripts: write none)
+echo my own
+game.bas gfx obj 

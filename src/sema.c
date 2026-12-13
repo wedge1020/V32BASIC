@@ -36,7 +36,7 @@ const Builtin builtins[] = {
     {"CSNG",    0,   TY_SNG,  "n",   ""},
     {"CDBL",    0,   TY_SNG,  "n",   ""},
     {"LEN",     0,   TY_INT,  "s",   "bas_len"},
-    {"ASC",     0,   TY_INT,  "s",   "bas_asc"},
+    {"ASC",     0,   TY_INT,  "sI",  "bas_ascat"},
     {"VAL",     0,   TY_SNG,  "s",   "bas_val"},
     {"INSTR",   0,   TY_INT,  "*",   "bas_instr"},
     {"LEFT",    '$', TY_STR,  "si",  "bas_left"},
@@ -56,6 +56,8 @@ const Builtin builtins[] = {
     {"CSRLIN",  0,   TY_INT,  "",    "bas_csrlin"},
     {"POS",     0,   TY_INT,  "N",   "bas_pos"},
     {"PAD",     0,   TY_INT,  "iI",  "bas_pad"},
+    {"PADPRESSED", 0, TY_INT, "iI",  "bas_padpressed"},
+    {"PADHELD",    0, TY_INT, "iI",  "bas_padheld"},
     {"KEYDOWN", 0,   TY_INT,  "i",   "bas_keydown"},
     {"FRAMES",  0,   TY_INT,  "",    "bas_frames"},
     {"PEEK",    0,   TY_INT,  "i",   "bas_peek"},
@@ -1126,6 +1128,18 @@ static void check_stmt(Stmt *s)
         for (k = 0; k < s->items.n; k++)
             if (s->items.v[k])
                 s->items.v[k] = num_arg(s->items.v[k], (s->kind == S_SPRITE && k < 3) ? TY_SNG : TY_INT);
+        return;
+    }
+    case S_DRAWTEXT: {
+        int k;
+        s->b = num_arg(s->b, TY_SNG);
+        s->c = num_arg(s->c, TY_SNG);
+        check(s->a);
+        want_str(s->a);
+        /* scale, tint */
+        for (k = 0; k < s->items.n; k++)
+            if (s->items.v[k])
+                s->items.v[k] = num_arg(s->items.v[k], k == 0 ? TY_SNG : TY_INT);
         return;
     }
     case S_PLAYSOUND: {

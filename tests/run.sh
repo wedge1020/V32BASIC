@@ -51,9 +51,14 @@ run features4 "$here/features4.bas"       200
 run features5 "$here/features5.bas"       200
 run lowlevel  "$here/lowlevel.bas"        100
 run runtime_error "$here/runtime_error.bas" 100
+run subscript_low "$here/subscript_low.bas" 100
+run data_read "$here/data_read.bas" 100
+run subscript_erased "$here/subscript_erased.bas" 100
+run subscript_2d "$here/subscript_2d.bas" 100
+run include   "$here/include.bas"        100
 
 # sprites: a texture in the cartridge; the screen, then the draws of each sprite (texture:region)
-if "$v32basic" "$here/sprites.bas" -o "$out/sprites.vbin" --rom-xml="$out/sprites.xml" >"$out/sprites.txt" 2>&1 &&
+if "$v32basic" "$here/sprites.bas" -o "$out/sprites.vbin" --rom-xml="$out/sprites.xml" --no-build-scripts >"$out/sprites.txt" 2>&1 &&
     python3 -I "$here/mkcart.py" "$out/sprites.vbin" "$out/sprites.v32" "$here/gfx/sheet.png"; then
     "$V32SIM" -r -q --fast --max-frames=60 --console --frame-stats="$out/sprites.csv" --frame-stats-top=64 \
         "$out/sprites.v32" >"$out/sprites.txt" 2>"$out/sprites.err"
@@ -69,6 +74,41 @@ if "$v32basic" "$top/samples/sprites.bas" -o "$out/spritesample.vbin" >"$out/spr
         "$out/spritesample.v32" >"$out/spritesample.txt" 2>&1
 fi
 check spritesample
+
+# a game's frame loop: DRAWTEXT, PADPRESSED, string space in a SUB called every frame; the screen,
+# then the draws of the BIOS font's H and I (DRAWTEXT "HI" once a frame)
+if "$v32basic" "$here/frameloop.bas" -o "$out/frameloop.vbin" >"$out/frameloop.txt" 2>&1 &&
+    python3 -I "$here/mkcart.py" "$out/frameloop.vbin" "$out/frameloop.v32"; then
+    "$V32SIM" -r -q --fast --max-frames=3100 --console --input='A@10-30,A@40-50' --input2='START@60-61' \
+        --frame-stats="$out/frameloop.csv" --frame-stats-top=64 "$out/frameloop.v32" >"$out/frameloop.txt" 2>"$out/frameloop.err"
+    grep -E '^\[frame-stats\] +-1:7[23] ' "$out/frameloop.err" | awk '{print "glyph", $2, "draws", $3}' |
+        sort >>"$out/frameloop.txt"
+fi
+check frameloop
+
+# Make.sh and Make.bat: written beside the program with --rom-xml, with the options passed on;
+# never over a script v32basic did not write; none with --no-build-scripts
+bs="$out/buildscripts"
+rm -rf "$bs"; mkdir -p "$bs/a/gfx" "$bs/a/sfx" "$bs/b/gfx"
+cp "$here/sprites.bas" "$bs/a/game.bas"; cp "$here/gfx/sheet.png" "$bs/a/gfx/"
+{
+    printf 'CONST S = SOUNDFILE("sfx/beep.wav")\n'; cat "$here/sprites.bas"
+} >"$bs/a/game.bas"; cp "$here/sfx/beep.wav" "$bs/a/sfx/"
+cp "$here/sprites.bas" "$bs/b/game.bas"; cp "$here/gfx/sheet.png" "$bs/b/gfx/"
+{
+    ( cd "$bs/a" && "$v32basic" game.bas --no-bounds-check -o obj/game.vbin --rom-xml=obj/game.xml -g --tmp-words=4096 ) || echo "build a failed"
+    ls "$bs/a" | tr '\n' ' '; echo
+    grep -E '^"\$V32BASIC"|^v32as|^"\$(TEXCONV|SNDCONV|PACKROM)"' "$bs/a/Make.sh"
+    tr -d '\r' <"$bs/a/Make.bat" | grep -E '^"%V32BASIC%"|^"%(TEXCONV|SNDCONV|PACKROM)%"'
+    [ -x "$bs/a/Make.sh" ] && echo "Make.sh is executable"
+    echo 'echo my own' >"$bs/b/Make.sh"
+    ( cd "$bs/b" && "$v32basic" game.bas -o obj/game.vbin --rom-xml=obj/game.xml ) 2>&1 | sed "s|$bs/||"
+    cat "$bs/b/Make.sh"
+    rm -f "$bs/b/Make.sh" "$bs/b/Make.bat"
+    ( cd "$bs/b" && "$v32basic" game.bas -o obj/game.vbin --rom-xml=obj/game.xml --no-build-scripts ) || echo "build b failed"
+    ls "$bs/b" | tr '\n' ' '; echo
+} >"$out/buildscripts.txt" 2>&1
+check buildscripts
 
 # sound: a WAV in the cartridge; the screen, then how many times a channel started playing
 if "$v32basic" "$here/sound.bas" -o "$out/sound.vbin" >"$out/sound.txt" 2>&1 &&
@@ -136,6 +176,16 @@ check type_errors
 echo "exit $?" >>"$out/meta_errors.txt"
 sed -i "s|$here/||" "$out/meta_errors.txt"
 check meta_errors
+
+"$v32basic" "$here/include_errors.bas" -o "$out/include_errors.c" >"$out/include_errors.txt" 2>&1
+echo "exit $?" >>"$out/include_errors.txt"
+sed -i "s|$here/||g" "$out/include_errors.txt"
+check include_errors
+
+"$v32basic" "$here/include_meta_errors.bas" -o "$out/include_meta_errors.c" >"$out/include_meta_errors.txt" 2>&1
+echo "exit $?" >>"$out/include_meta_errors.txt"
+sed -i "s|$here/||g" "$out/include_meta_errors.txt"
+check include_meta_errors
 
 # the C alone, then by hand through v32cc (what the docs show)
 "$v32basic" "$top/samples/classic.bas" -o "$out/classic_by_hand.c" &&

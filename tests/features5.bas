@@ -18,6 +18,8 @@ b$(1, 0) = "12345"
 MID$(b$(1, 0), 2) = "x" + "y"
 PRINT b$(1, 0)
 Lit "literal"
+t$ = ".=#R"
+PRINT "asc"; ASC(t$); ASC(t$, 2); ASC(t$, 4); ASC("AB" + "C", 3)
 REDIM a(1 TO 2)
 PRINT LBOUND(a, 1); UBOUND(a, 1)
 ERASE a

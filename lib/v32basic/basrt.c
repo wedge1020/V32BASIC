@@ -14,6 +14,7 @@ void bas_error(int code)
 {
     const char *m;
     switch (code) {
+    case BAS_ERR_SYNTAX: m = "Syntax error"; break;
     case BAS_ERR_RETURN: m = "RETURN without GOSUB"; break;
     case BAS_ERR_DATA: m = "Out of DATA"; break;
     case BAS_ERR_ILLEGAL: m = "Illegal function call"; break;
@@ -172,6 +173,14 @@ int bas_asc(bstr s)
     if (s.len == 0)
         bas_error(BAS_ERR_ILLEGAL);
     return s.p[0] & 255;
+}
+
+/* ASC(s$, n): the code of the nth character (from 1), as QB64 has it; no string is made */
+int bas_ascat(bstr s, int pos)
+{
+    if (pos < 1 || pos > s.len)
+        bas_error(BAS_ERR_ILLEGAL);
+    return s.p[pos - 1] & 255;
 }
 
 static int bas_isdig(int c)
@@ -590,10 +599,14 @@ int bas_ubound(bas_arr *a, int d)
     return a->lo[d - 1] + a->n[d - 1] - 1;
 }
 
+/* The translator knows each array's number of dimensions, so only the subscripts and an array that
+   is not dimensioned (n[0] is 0 then, after ERASE or before REDIM) are checked here. A subscript
+   below the lower bound becomes a huge unsigned number, so one comparison per dimension does both
+   ends. */
 int bas_ix1(bas_arr *a, int i)
 {
     i -= a->lo[0];
-    if (!a->data || a->ndims != 1 || i < 0 || i >= a->n[0])
+    if ((unsigned)i >= (unsigned)a->n[0])
         bas_error(BAS_ERR_SUBSCRIPT);
     return i;
 }
@@ -602,7 +615,7 @@ int bas_ix2(bas_arr *a, int i, int j)
 {
     i -= a->lo[0];
     j -= a->lo[1];
-    if (!a->data || a->ndims != 2 || i < 0 || i >= a->n[0] || j < 0 || j >= a->n[1])
+    if ((unsigned)i >= (unsigned)a->n[0] || (unsigned)j >= (unsigned)a->n[1])
         bas_error(BAS_ERR_SUBSCRIPT);
     return i * a->n[1] + j;
 }
@@ -616,7 +629,7 @@ int bas_ixn(bas_arr *a, int n, ...)
     va_start(ap, n);
     for (k = 0; k < n; k++) {
         i = va_arg(ap, int) - a->lo[k];
-        if (i < 0 || i >= a->n[k])
+        if ((unsigned)i >= (unsigned)a->n[k])
             bas_error(BAS_ERR_SUBSCRIPT);
         ix = ix * a->n[k] + i;
     }
@@ -669,6 +682,8 @@ float bas_read_n(void)
 {
     if (bas_data_pos >= bas_data_count)
         bas_error(BAS_ERR_DATA);
+    if (!bas_data_table[bas_data_pos].isnum)
+        bas_error(BAS_ERR_SYNTAX);      /* QBasic's answer to READ n with DATA HELLO or "12" */
     return bas_data_table[bas_data_pos++].num;
 }
 
@@ -691,6 +706,7 @@ void bas_restore(int index)
 static int bas_row, bas_col;          /* 0-based cursor */
 static int bas_fg = 7, bas_bg = 0;
 static int bas_attr;
+static int bas_scr_text = 1;     /* has text been put on the terminal since the last CLS? */
 
 /* the 16 CGA colours, as Vircon32 colours (0xAABBGGRR) */
 static const int bas_cga[16] = {
@@ -734,6 +750,7 @@ static void bas_putc(int c)
     if (c > 127)
         c = '?';
     v32term_set(bas_row, bas_col, c | bas_attr);
+    bas_scr_text = 1;
     bas_col++;
 }
 
@@ -1138,9 +1155,13 @@ void bas_cls(void)
 {
     int i;
     /* the cleared screen already shows every cell blank on the paper: mark the
-     * cells drawn, so a game that clears each frame redraws only its own text */
-    for (i = 0; i < V32TERM_CELLS; i++)
-        v32term_want[i] = v32term_shown[i] = ' ';
+     * cells drawn, so a game that clears each frame redraws only its own text;
+     * a frame loop that prints nothing skips the 1920 cells */
+    if (bas_scr_text) {
+        for (i = 0; i < V32TERM_CELLS; i++)
+            v32term_want[i] = v32term_shown[i] = ' ';
+        bas_scr_text = 0;
+    }
     v32term_dirty = 0;
     clear_screen(v32term_paper);
     bas_row = bas_col = 0;
@@ -1385,10 +1406,50 @@ int bas_pad(int button, int port)
     return bits[b] ? -1 : 0;
 }
 
+/* the console's count for a control: frames held (> 0), or frames since it was let go (<= 0) */
+static int bas_pad_count(int button, int port)
+{
+    int v = 0;
+    if (button < 0 || button > 10 || port < 0 || port > 3)
+        bas_error(BAS_ERR_ILLEGAL);
+    select_gamepad(port);
+    if (gamepad_is_connected()) {
+        switch (button) {
+        case 0: v = gamepad_left(); break;
+        case 1: v = gamepad_right(); break;
+        case 2: v = gamepad_up(); break;
+        case 3: v = gamepad_down(); break;
+        case 4: v = gamepad_button_a(); break;
+        case 5: v = gamepad_button_b(); break;
+        case 6: v = gamepad_button_x(); break;
+        case 7: v = gamepad_button_y(); break;
+        case 8: v = gamepad_button_l(); break;
+        case 9: v = gamepad_button_r(); break;
+        case 10: v = gamepad_button_start(); break;
+        }
+    }
+    select_gamepad(0);
+    return v;
+}
+
+/* -1 on the frame a button goes down: the count is 1 on the first one */
+int bas_padpressed(int button, int port)
+{
+    return bas_pad_count(button, port) == 1 ? -1 : 0;
+}
+
+/* how many frames a button has been held: 1 on the first, 0 while it is up */
+int bas_padheld(int button, int port)
+{
+    int v = bas_pad_count(button, port);
+    return v > 0 ? v : 0;
+}
+
 /* one key for a line of input: the keyboard when it is plugged in, else the on-screen keyboard */
 static int bas_getkey_line(void)
 {
     int k;
+    bas_scr_text = 1;
     kb_probe();
     if (bas_kbd_port > 0 && kb_conn) {
         for (;;) {
@@ -1894,6 +1955,43 @@ void bas_sprite(int n, float x, float y, int hsx, float sx, int hsy, float sy, i
         draw_region_at(px, py);
     if (ht)
         set_multiply_color(0xFFFFFFFF);
+}
+
+/* text in the console's own font (10x20 glyphs, the BIOS texture's regions 0..255) */
+void bas_drawtext(float x, float y, bstr text, int hs, float scale, int ht, int tint)
+{
+    float z = scale * g_scale, need;
+    int i, px, py, step;
+    if (text.len <= 0)
+        return;
+    need = 200 * z * z * text.len;
+    if (need < 0)
+        need = -need;
+    if (bas_gpu_room() < need + 100) {
+        v32term_flush();
+        end_frame();
+    }
+    px = (int)(g_offx + x * g_scale);
+    py = (int)(g_offy + y * g_scale);
+    step = (int)(10 * z);
+    select_texture(-1);
+    if (ht)
+        set_multiply_color(bas_gcolor(tint));
+    if (z != 1)
+        set_drawing_scale(z, z);
+    for (i = 0; i < text.len; i++) {
+        select_region((unsigned char)text.p[i]);
+        if (z != 1)
+            draw_region_zoomed_at(px, py);
+        else
+            draw_region_at(px, py);
+        px += step;
+    }
+    if (z != 1)
+        set_drawing_scale(1, 1);
+    if (ht)
+        set_multiply_color(0xFFFFFFFF);
+    (void)hs;
 }
 
 /* ---- start and end --------------------------------------------------------------- */

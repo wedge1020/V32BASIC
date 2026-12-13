@@ -1,0 +1,5 @@
+include_meta_errors.bas:2: error: $INCLUDE: cannot open inc/missing.bi
+include_meta_errors.bas:3: error: $INCLUDE: include_meta_errors.bas includes itself
+inc/loop2.bi:1: error: $INCLUDE: inc/loop1.bi includes itself
+include_meta_errors.bas:5: error: $INCLUDE needs a colon and a quoted value: $INCLUDE: 'text'
+exit 1

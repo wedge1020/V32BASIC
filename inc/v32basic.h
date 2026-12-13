@@ -34,6 +34,14 @@ typedef struct {
 void vec_push(Vec *v, void *p);
 
 extern const char *g_file;          /* the source file, for messages */
+/* A token's or statement's line number also says which file it is in: the file's index
+   ('$INCLUDE files count from 1; 0 is g_file) times LINE_FILE, plus the line. */
+#define LINE_FILE 0x100000
+#define MAX_FILES 64
+extern const char *g_files[MAX_FILES];  /* [0] unused: g_file; the '$INCLUDE files after it */
+extern int g_nfiles;
+const char *line_file(int line);    /* the file of a line, for messages */
+int line_no(int line);              /* the line within its file */
 extern int g_errors;
 extern int g_warn_error;
 void error_at(int line, const char *fmt, ...);
@@ -56,7 +64,7 @@ enum {
     X(STOP) X(STRING) X(SUB) X(SWAP) X(THEN) X(TO) X(TYPE) X(UNTIL) X(USING) X(WEND) X(WHILE) \
     X(XOR) X(BEEP) X(VSYNC) X(WIDTH) X(KEY) X(DEFFN_UNUSED) X(POKE) X(ASM) X(SPRITE) X(SPRITEDEF) \
     X(PLAYSOUND) X(STOPSOUND) X(PAUSESOUND) X(RESUMESOUND) X(SOUNDVOLUME) X(SOUNDSPEED) \
-    X(SAVEDATA) X(LOADDATA) X(KILL)
+    X(SAVEDATA) X(LOADDATA) X(KILL) X(DRAWTEXT)
 
 enum {
 #define KWENUM(n) KW_##n,
@@ -87,6 +95,7 @@ typedef struct {
 } TokList;
 
 void lex_file(const char *src, TokList *out);
+char *read_source(const char *path, int line);    /* a file, or NULL after an error at line */
 extern char *meta_title;           /* '$TITLE: metacommand, or NULL */
 extern char *meta_version;         /* '$VERSION: */
 extern char *meta_saveid;          /* '$SAVEID: the memory card signature */
@@ -151,7 +160,7 @@ enum {
     S_ONGOTO, S_SELECT, S_DIM, S_REDIM, S_ERASE, S_CALL, S_END, S_STOP, S_EXIT, S_LABEL,
     S_CLS, S_LOCATE, S_COLOR, S_DATA, S_READ, S_RESTORE, S_RANDOMIZE, S_SWAP, S_SLEEP,
     S_PSET, S_LINE, S_CIRCLE, S_BEEP, S_VSYNC, S_SCREEN, S_NOP, S_CONST, S_SHARED,
-    S_POKE, S_ASM, S_MIDSET, S_SPRITEDEF, S_SPRITE, S_PLAYSOUND, S_SOUNDCMD, S_SOUNDVOLUME,
+    S_POKE, S_ASM, S_MIDSET, S_SPRITEDEF, S_SPRITE, S_DRAWTEXT, S_PLAYSOUND, S_SOUNDCMD, S_SOUNDVOLUME,
     S_SOUNDSPEED, S_SAVEDATA, S_LOADDATA, S_KILL
 };
 
@@ -278,6 +287,9 @@ typedef struct {
 } EmitOpts;
 
 void emit_program(Program *p, FILE *out, EmitOpts *o);
+
+/* scripts.c: Make.sh and Make.bat that rebuild the cartridge, beside the program */
+void write_build_scripts(const char *bas, Vec *opts, Vec *textures, Vec *sounds, const char *romxml, int debug);
 
 /* built-in functions, sema.c */
 typedef struct {

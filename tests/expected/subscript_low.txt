@@ -1,0 +1,3 @@
+in range 0  0  0  0
+Subscript out of range
+Press any key to continue

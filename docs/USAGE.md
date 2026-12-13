@@ -20,7 +20,8 @@ v32basic [options] PROGRAM.bas [-o OUT]
 | `--keep-c` | keep the intermediate `.c` when the output is `.asm` or `.vbin` |
 | `--cc=PATH`, `--as=PATH` | the v32cc and v32as to run (else `$V32CC`/`$V32AS`, the directory of `v32basic`, `PATH`) |
 | `--cc-opt=OPT` | pass one option to v32cc (repeatable) |
-| `--rom-xml=FILE` | with `.asm` or `.vbin` output: v32cc also writes packrom's ROM definition (title, version, `TEXTURE` and `SOUNDFILE` files) to FILE (see "Textures and sprites") |
+| `--rom-xml=FILE` | with `.asm` or `.vbin` output: v32cc also writes packrom's ROM definition (title, version, `TEXTURE` and `SOUNDFILE` files) to FILE (see "Textures and sprites"), and v32basic writes `Make.sh` and `Make.bat` beside the program (see "Build scripts") |
+| `--no-build-scripts` | with `--rom-xml`: do not write `Make.sh` and `Make.bat` |
 | `--bounds-check` / `--no-bounds-check` | check array subscripts (default) or not |
 | `--kbd-port=N` | gamepad port of the v32kbd keyboard, 0 to 3 (default 1; 0 = no keyboard) |
 | `--tmp-words=N` | string scratch space in words (default 16384) |
@@ -52,6 +53,12 @@ Errors and warnings are `FILE:LINE: error: ...`, and nothing is written when the
   (also after `REM`) set the cartridge's title and version (`major.minor`) in the ROM definition.
   `'$SAVEID: 'name'` names the program's memory card (see "Sound and saves"). Other `$` comments,
   such as `'$DYNAMIC`, are ignored.
+- `'$INCLUDE: 'file.bi'` (also after `REM`) reads another source file in place of the comment.
+  The path is relative to the file that names it; include files can include others, 16 deep,
+  and a file that includes itself is an error. An include can hold anything a program can:
+  `DATA` and labels, `CONST`, `TYPE`, `DIM SHARED`, procedures. Errors in it name the include
+  and its line. `TEXTURE` and `SOUNDFILE` paths inside an include are still relative to the
+  main program.
 - The program ends at `END`, `STOP`, `SYSTEM` or the last line. The screen then shows
   "Press any key to continue"; a key (or START) restarts the cartridge.
 
@@ -108,11 +115,12 @@ procedures, with labels local to each procedure.
 | decisions | `IF ... THEN ... [ELSE ...]` on one line (`THEN 100` jumps); block `IF / ELSEIF / ELSE / END IF`; `SELECT CASE` with `CASE 1, 3 TO 5, IS > 9`, `CASE ELSE` (numbers or strings) |
 | loops | `FOR ... TO ... [STEP ...] / NEXT [v[, w]]`, `WHILE / WEND`, `DO [WHILE c|UNTIL c] / LOOP [WHILE c|UNTIL c]`, `EXIT FOR`, `EXIT DO` |
 | jumps | `GOTO`, `GOSUB`, `RETURN [label]`, `ON n GOTO|GOSUB l1, l2, ...` |
-| data | `DATA` (numbers, bare words, quoted strings), `READ`, `RESTORE [label]` |
+| data | `DATA` (numbers, `&H`/`&O` numbers, bare words, quoted strings, empty items), `READ`, `RESTORE [label]`: a word or quoted string `READ` into a number is `Syntax error`, as in QBasic; `RESTORE label` goes to the first item written after the label |
 | text | `PRINT` with `;`, `,` (14-column zones), `TAB(n)`, `SPC(n)`; `PRINT USING` (below); `CLS`; `LOCATE row, col`; `COLOR fg[, bg]` |
 | input | `INPUT ["prompt";|,] v1, v2$ ...` (`?Redo from start` on a bad entry), `LINE INPUT ["prompt";] v$` |
 | graphics | `SCREEN n`, `PSET (x, y)[, c]`, `PRESET`, `LINE [(x1, y1)]-(x2, y2)[, c][, B|BF]`, `CIRCLE (x, y), r[, c]` |
 | sprites | `SPRITEDEF n, texture, (x1, y1)-(x2, y2)[, (hotx, hoty)]`, `SPRITE n, (x, y)[, scalex][, scaley][, angle][, tint]` (see "Textures and sprites") |
+| text in graphics | `DRAWTEXT (x, y), text$[, scale][, tint]`: text in the console's own 10x20 font at a pixel position, over what is drawn, scaled and tinted like a sprite (see "Textures and sprites") |
 | sound | `PLAYSOUND snd[, channel][, volume][, speed][, loop]`, `STOPSOUND [channel]`, `PAUSESOUND [channel]`, `RESUMESOUND [channel]`, `SOUNDVOLUME volume[, channel]`, `SOUNDSPEED speed, channel` (see "Sound and saves") |
 | saves | `SAVEDATA file$, value, ...`, `LOADDATA file$, variable, ...`, `KILL file$` (see "Sound and saves") |
 | memory | `POKE address, value` (see "Memory and assembly") |
@@ -123,7 +131,7 @@ procedures, with labels local to each procedure.
 ## Functions
 
 Numbers: `ABS INT FIX SGN SQR SIN COS TAN ATN EXP LOG RND [(n)] TIMER CINT CLNG CSNG CDBL`.
-Strings: `LEN ASC VAL INSTR([start,] a$, b$) LEFT$ RIGHT$ MID$(s$, start[, n]) CHR$ STR$ UCASE$
+Strings: `LEN ASC(s$[, n]) VAL INSTR([start,] a$, b$) LEFT$ RIGHT$ MID$(s$, start[, n]) CHR$ STR$ UCASE$
 LCASE$ LTRIM$ RTRIM$ SPACE$ STRING$(n, code|s$) HEX$ OCT$`.
 Screen and keys: `INKEY$ CSRLIN POS(0)`.
 Arrays: `LBOUND(a[, dimension]) UBOUND(a[, dimension])` (the array by its bare name, or `a()`;
@@ -159,6 +167,8 @@ Extensions for the console:
 | | |
 |---|---|
 | `PAD(button[, port])` | -1 while a gamepad button is held: 0 left, 1 right, 2 up, 3 down, 4 A, 5 B, 6 X, 7 Y, 8 L, 9 R, 10 START (port 0 by default) |
+| `PADPRESSED(button[, port])` | -1 only on the frame a button goes down: one press, one step |
+| `PADHELD(button[, port])` | how many frames a button has been held: 1 on the first, 0 while it is up |
 | `KEYDOWN(key)` | -1 while a v32kbd key is held: a letter or digit code (`KEYDOWN(ASC("A"))`), or 1-4 for the arrows up, down, left, right |
 | `FRAMES` | the console's frame counter (60 per second) |
 
@@ -216,6 +226,11 @@ LOOP
   each time, then `VSYNC`: the text screen is then redrawn only where it holds text, so a frame
   loop with a few lines of text costs little. Text is drawn on its background colour, over
   sprites drawn before it.
+- `DRAWTEXT (x, y), text$[, scale][, tint]` draws text in the console's font (10x20 pixels a
+  character, the BIOS texture) with its top left corner at (x, y), in `SCREEN`'s coordinates.
+  It is drawn where it is called, over what came before, unlike `PRINT`'s text screen. The scale
+  and the tint work as `SPRITE`'s (`DRAWTEXT (10, 6), "SCORE", 2, RGB(255, 220, 0)`). An empty
+  string draws nothing.
 - An undefined sprite, a texture number the cartridge does not have, or a rectangle outside
   0..1023 is `Illegal function call`.
 
@@ -297,6 +312,19 @@ packrom game.xml -o game.v32
 (`tests/mkcart.py` packs `.wav` files as well, and `tests/mkcart.py --blank-card card.memc` makes
 an empty card for `v32sim -M card.memc`.)
 
+## Build scripts
+
+With `--rom-xml`, v32basic writes `Make.sh` (and `Make.bat` for Windows) beside the program, as
+v32cc does for C. Each rebuilds the whole cartridge from the `.bas`: translate and compile,
+optimize when v32opt is there (`NO_OPT=1` skips it; `V32OPT` and `V32OPT_FLAGS` choose it), assemble,
+convert every `TEXTURE` and `SOUNDFILE` file (png2vircon, wav2vircon, or MEDIAtoVIRCON for other
+formats), and pack. Intermediate files go to `obj/`, cartridges to `bin/`. A script that
+v32basic did not write is never replaced. `--no-build-scripts` writes neither.
+
+```sh
+v32basic game.bas -o obj/game.vbin --rom-xml=obj/game.xml && ./Make.sh      # bin/game.v32
+```
+
 ## Keys
 
 The keyboard is a v32kbd on gamepad port 1 (`--kbd-port`). `INKEY$` gives one character, or two
@@ -356,10 +384,17 @@ is part of the instruction; QBasic's `INP` and `OUT` are not provided.
 
 ## Run-time errors
 
-Subscript out of range, Division by zero, Illegal function call, Out of DATA, RETURN without
+Subscript out of range, Division by zero, Illegal function call, Out of DATA, Syntax error (a
+`READ` of a word into a number), RETURN without
 GOSUB, Out of string space, Out of memory, Out of stack space and the memory card's errors (see
 "Sound and saves") print QBasic's message and end the program. There is no `ON ERROR`. The BASIC line is not printed; with `-g`, v32sim's debugger
-and v32prof map addresses to `prog.bas:LINE`.
+and v32prof map addresses to `prog.bas:LINE`: every error passes through the run time's
+`bas_error`, so `break bas_error` and `bt` in v32sim give the BASIC line.
+
+Subscripts are checked with one unsigned comparison per dimension (`bas_ix1`, `bas_ix2`,
+`bas_ixn`); an `ERASE`d array has no elements, so any use of it is out of range. In a game
+that indexes arrays of records on every line, the checks can be a third of the CPU's work:
+`--no-bounds-check` drops them once the program is known to be right.
 
 ## Differences from QBasic 1.1
 

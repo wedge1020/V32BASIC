@@ -4,6 +4,19 @@
 #include "v32basic.h"
 
 const char *g_file = "<input>";
+const char *g_files[MAX_FILES];
+int g_nfiles = 1;
+
+const char *line_file(int line)
+{
+    int f = line / LINE_FILE;
+    return f > 0 && f < g_nfiles ? g_files[f] : g_file;
+}
+
+int line_no(int line)
+{
+    return line % LINE_FILE;
+}
 int g_errors;
 int g_warn_error;
 
@@ -90,7 +103,7 @@ void vec_push(Vec *v, void *p)
 void error_at(int line, const char *fmt, ...)
 {
     va_list ap;
-    fprintf(stderr, "%s:%d: error: ", g_file, line);
+    fprintf(stderr, "%s:%d: error: ", line_file(line), line_no(line));
     va_start(ap, fmt);
     vfprintf(stderr, fmt, ap);
     va_end(ap);
@@ -102,7 +115,7 @@ void error_at(int line, const char *fmt, ...)
 void warn_at(int line, const char *fmt, ...)
 {
     va_list ap;
-    fprintf(stderr, "%s:%d: %s: ", g_file, line, g_warn_error ? "error" : "warning");
+    fprintf(stderr, "%s:%d: %s: ", line_file(line), line_no(line), g_warn_error ? "error" : "warning");
     va_start(ap, fmt);
     vfprintf(stderr, fmt, ap);
     va_end(ap);

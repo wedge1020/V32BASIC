@@ -15,7 +15,7 @@ CC ?= cc
 CFLAGS ?= -O2 -g -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare -std=gnu99
 PREFIX ?= /usr/local
 
-SRCS = src/util.c src/lex.c src/parse.c src/sema.c src/emit.c src/main.c
+SRCS = src/util.c src/lex.c src/parse.c src/sema.c src/emit.c src/scripts.c src/main.c
 OBJS = $(SRCS:src/%.c=build/%.o)
 
 all: bin/v32basic

@@ -1,0 +1,5 @@
+frames: 3000  presses: 102  held: 32  longest: 21
+done
+Press any key to continue
+glyph -1:72 draws 3000
+glyph -1:73 draws 3000

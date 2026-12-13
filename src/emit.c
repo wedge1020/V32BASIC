@@ -45,7 +45,7 @@ static void ind(void)
 static void line_marker(int line)
 {
     if (O->line_markers && line != last_line && line > 0) {
-        fprintf(out, "#line %d \"%s\"\n", line, O->src_name);
+        fprintf(out, "#line %d \"%s\"\n", line_no(line), line / LINE_FILE ? line_file(line) : O->src_name);
         last_line = line;
     }
 }
@@ -253,8 +253,14 @@ static char *builtin_call(Expr *e)
         return xprintf("((int)&%s)", ce(a0));
     if (!strcmp(b->name, "SADD"))
         return xprintf("((int)(%s).p)", ce(a0));
+    if (!strcmp(b->name, "ASC") && e->args.n == 1)
+        return xprintf("bas_asc(%s)", ce(a0));
     if (!strcmp(b->name, "PAD") && e->args.n == 1)
         return xprintf("bas_pad(%s, 0)", ce(a0));
+    if (!strcmp(b->name, "PADPRESSED") && e->args.n == 1)
+        return xprintf("bas_padpressed(%s, 0)", ce(a0));
+    if (!strcmp(b->name, "PADHELD") && e->args.n == 1)
+        return xprintf("bas_padheld(%s, 0)", ce(a0));
     buf_printf(&o, "%s(", b->cfunc);
     for (i = 0; i < e->args.n; i++) {
         Expr *a = e->args.v[i];
@@ -924,6 +930,15 @@ static void emit_stmt(Stmt *s)
         ind();
         fprintf(out, "bas_midset(&%s, %s, %s, %s);\n", ce(s->a), ce(s->c), s->d ? ce(s->d) : "-1", ce(s->b));
         return;
+    case S_DRAWTEXT:
+        if (stmt_makes_tmp(s)) {
+            ind();
+            fputs("bas_tmp_top = _tm;\n", out);
+        }
+        ind();
+        fprintf(out, "bas_drawtext(%s, %s, %s, %d, %s, %d, %s);\n", ce(s->b), ce(s->c), ce(s->a),
+                s->has[0], s->has[0] ? ce(s->items.v[0]) : "1", s->has[1], s->has[1] ? ce(s->items.v[1]) : "0");
+        return;
     case S_SPRITEDEF:
     case S_SPRITE:
         if (stmt_makes_tmp(s)) {
@@ -1151,7 +1166,7 @@ static void emit_proc(Proc *p)
     out = real;
 
     if (O->line_markers)
-        fprintf(out, "#line %d \"%s\"\n", p->line, O->src_name);
+        fprintf(out, "#line %d \"%s\"\n", line_no(p->line), p->line / LINE_FILE ? line_file(p->line) : O->src_name);
     if (is_main)
         fputs("int main(void)\n{\n", out);
     else
@@ -1206,13 +1221,15 @@ static void emit_proc(Proc *p)
                 d = q + 9;
             }
         }
+        /* hand back the caller's scratch space: a SUB called once a frame would
+         * otherwise keep its last statement's temporaries for ever */
         if (p->is_func) {
             if (p->ret.k == TY_STR)
                 fputs("    return bas_tret_free(&result, _tm);\n", out);
             else
-                fputs("    return result;\n", out);
+                fputs("    bas_tmp_top = _tm;\n    return result;\n", out);
         } else
-            fputs("    return;\n", out);
+            fputs("    bas_tmp_top = _tm;\n    return;\n", out);
     }
     fputs("}\n\n", out);
 }
@@ -1224,13 +1241,13 @@ static void emit_deffn(Proc *p)
     (void)real;
     cur = p;
     if (O->line_markers)
-        fprintf(out, "#line %d \"%s\"\n", p->line, O->src_name);
+        fprintf(out, "#line %d \"%s\"\n", line_no(p->line), p->line / LINE_FILE ? line_file(p->line) : O->src_name);
     fprintf(out, "%s\n{\n    int _tm = bas_tmp_top;\n", proc_sig(p));
     last_line = -1;
     if (p->ret.k == TY_STR)
         fprintf(out, "    return bas_tret(%s, _tm);\n", ce(p->deffn_expr));
     else
-        fprintf(out, "    (void)_tm;\n    return %s;\n", ce(p->deffn_expr));
+        fprintf(out, "    %s r = %s;\n    bas_tmp_top = _tm;\n    return r;\n", ctype(p->ret), ce(p->deffn_expr));
     fputs("}\n\n", out);
 }
 
@@ -1249,6 +1266,7 @@ static void emit_data(void)
             Buf item = {0};
             char *num_end;
             double v;
+            int isnum;
             int quoted = 0;
             while (*p == ' ' || *p == '\t')
                 p++;
@@ -1269,9 +1287,17 @@ static void emit_data(void)
             }
             if (!item.s)
                 item.s = xstrdup("");
-            v = strtod(item.s, &num_end);
-            buf_printf(&b, "    {%d, %s, %.9g},\n", (int)strlen(item.s), c_string(item.s, (int)strlen(item.s)),
-                       (!quoted && *item.s && *num_end == 0) ? v : 0.0);
+            /* a number item: decimal, or &H / &O as in QBasic. An empty item reads as 0 or "".
+               isnum = 0 marks a word or a quoted string, which READ into a number refuses. */
+            if (!quoted && (item.s[0] == '&') && (item.s[1] == 'H' || item.s[1] == 'h' || item.s[1] == 'O' || item.s[1] == 'o')) {
+                v = (double)(long)(int)strtoul(item.s + 2, &num_end, (item.s[1] == 'H' || item.s[1] == 'h') ? 16 : 8);
+                isnum = item.s[2] && *num_end == 0;
+            } else {
+                v = strtod(item.s, &num_end);
+                isnum = !quoted && (*item.s == 0 || *num_end == 0);
+            }
+            buf_printf(&b, "    {%d, %s, %.9g, %d},\n", (int)strlen(item.s), c_string(item.s, (int)strlen(item.s)),
+                       isnum && *item.s ? v : 0.0, isnum);
             n++;
             if (*p != ',')
                 break;
@@ -1280,7 +1306,7 @@ static void emit_data(void)
         d->len = n;
         total += n;
     }
-    fprintf(out, "static const bas_datum bas_data_table[] = {\n%s    {0, \"\", 0}\n};\n", b.s ? b.s : "");
+    fprintf(out, "static const bas_datum bas_data_table[] = {\n%s    {0, \"\", 0, 0}\n};\n", b.s ? b.s : "");
     fprintf(out, "static const int bas_data_count = %d;\n\n", total);
 }
 

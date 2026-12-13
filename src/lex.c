@@ -7,7 +7,8 @@
  * rest of its statement as raw text (TK_DATA), split into items by parse.c.
  * A comment may hold a metacommand, as in QBasic: '$TITLE: 'text' and
  * '$VERSION: '1.0' set the cartridge title and version, '$SAVEID: 'name' the
- * memory card signature. */
+ * memory card signature. '$INCLUDE: 'file' puts the lines of another file in
+ * place of the comment (the path is relative to the file that names it). */
 #include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
@@ -33,17 +34,19 @@ char *meta_title;
 char *meta_version;
 char *meta_saveid;
 
-/* a comment's text, after ' or REM: a metacommand, or nothing to do */
-static void metacommand(const char *p, int line)
+/* a comment's text, after ' or REM: a metacommand, or nothing to do. For '$INCLUDE the
+   result is the file's name (the caller reads it), else NULL. */
+static char *metacommand(const char *p, int line)
 {
-    static const char *names[] = {"$TITLE", "$VERSION", "$SAVEID"};
-    char **dest[] = {&meta_title, &meta_version, &meta_saveid};
+    static const char *names[] = {"$TITLE", "$VERSION", "$SAVEID", "$INCLUDE"};
+    char *include = NULL;
+    char **dest[] = {&meta_title, &meta_version, &meta_saveid, &include};
     int i;
     while (*p == ' ' || *p == '\t')
         p++;
     if (*p != '$')
-        return;
-    for (i = 0; i < 3; i++) {
+        return NULL;
+    for (i = 0; i < 4; i++) {
         size_t n = strlen(names[i]);
         const char *q;
         Buf b = {0};
@@ -55,7 +58,7 @@ static void metacommand(const char *p, int line)
             q++;
         if (*q != ':') {
             error_at(line, "%s needs a colon and a quoted value: %s: 'text'", names[i], names[i]);
-            return;
+            return NULL;
         }
         q++;
         while (*q == ' ' || *q == '\t')
@@ -63,7 +66,7 @@ static void metacommand(const char *p, int line)
         quote = *q;
         if (quote != '\'' && quote != '"') {
             error_at(line, "%s: put the value in quotes: %s: 'text'", names[i], names[i]);
-            return;
+            return NULL;
         }
         q++;
         while (*q && *q != quote && *q != '\n' && *q != '\r')
@@ -71,12 +74,12 @@ static void metacommand(const char *p, int line)
         if (*q != quote) {
             error_at(line, "%s: the value has no closing quote", names[i]);
             free(b.s);
-            return;
+            return NULL;
         }
         if (!b.s || !b.s[0]) {
             error_at(line, "%s: the value is empty", names[i]);
             free(b.s);
-            return;
+            return NULL;
         }
         if (i == 1 && !strchr(b.s, '.'))
             error_at(line, "$VERSION wants major.minor, such as '1.0'");
@@ -84,13 +87,92 @@ static void metacommand(const char *p, int line)
             warn_at(line, "$TITLE: only the first 63 characters are kept");
         if (i == 2 && strlen(b.s) > 20)
             warn_at(line, "$SAVEID: only the first 20 characters tell games apart");
+        if (i == 3)
+            return b.s;
         if (strchr(b.s, '"') || strchr(b.s, '\\'))
             error_at(line, "%s: the value cannot hold \" or \\", names[i]);
         free(*dest[i]);
         *dest[i] = b.s;
-        return;
+        return NULL;
     }
     /* other $ comments ($DYNAMIC, $STATIC ...): QBasic metacommands with no meaning here */
+    return NULL;
+}
+
+char *read_source(const char *path, int line)
+{
+    FILE *f = fopen(path, "rb");
+    long n;
+    char *s;
+    if (!f) {
+        if (line)
+            error_at(line, "$INCLUDE: cannot open %s", path);
+        else
+            fatal("cannot open %s", path);
+        return NULL;
+    }
+    fseek(f, 0, SEEK_END);
+    n = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    s = xcalloc(1, n + 2);
+    if (n > 0 && fread(s, 1, n, f) != (size_t)n)
+        fatal("cannot read %s", path);
+    fclose(f);
+    return s;
+}
+
+static void lex_src(const char *src, TokList *out, int file, int depth);
+static int lexing[17];              /* the files being read, outermost first: an include cycle is refused */
+
+/* '$INCLUDE: the tokens of the file, in place of the comment that names it */
+static void include_file(char *name, int line, TokList *out, int depth)
+{
+    const char *from = line_file(line);
+    const char *slash = strrchr(from, '/');
+    char *path, *src;
+    Token t;
+    int i, file;
+    if (name[0] == '/' || !slash)
+        path = xstrdup(name);
+    else
+        path = xprintf("%.*s/%s", (int)(slash - from), from, name);
+    free(name);
+    if (depth >= 16) {
+        error_at(line, "$INCLUDE: more than 16 files inside each other");
+        return;
+    }
+    if (strcmp(path, g_file) == 0) {
+        error_at(line, "$INCLUDE: %s includes itself", path);
+        return;
+    }
+    for (i = 1; i < g_nfiles; i++)
+        if (strcmp(g_files[i], path) == 0)
+            break;
+    {
+        int d;
+        for (d = 1; d <= depth; d++)
+            if (lexing[d] == i) {
+                error_at(line, "$INCLUDE: %s includes itself", path);
+                return;
+            }
+    }
+    if (i == g_nfiles) {
+        if (g_nfiles == MAX_FILES) {
+            error_at(line, "$INCLUDE: more than %d files", MAX_FILES - 1);
+            return;
+        }
+        g_files[g_nfiles++] = path;
+    }
+    file = i;
+    lexing[depth + 1] = file;
+    src = read_source(path, line);
+    if (!src)
+        return;
+    memset(&t, 0, sizeof t);        /* the included lines start on a line of their own */
+    t.kind = TK_NL;
+    t.line = line;
+    push(out, t);
+    lex_src(src, out, file, depth + 1);
 }
 
 static int find_kw(const char *s)
@@ -104,9 +186,19 @@ static int find_kw(const char *s)
 
 void lex_file(const char *src, TokList *out)
 {
-    const char *p = src;
-    int line = 1, bol = 1;
     Token t;
+    lex_src(src, out, 0, 0);
+    memset(&t, 0, sizeof t);
+    t.kind = TK_EOF;
+    push(out, t);
+}
+
+static void lex_src(const char *src, TokList *out, int file, int depth)
+{
+    const char *p = src;
+    int line = file * LINE_FILE + 1, bol = 1;
+    Token t;
+    char *inc;
 
     while (*p) {
         memset(&t, 0, sizeof t);
@@ -136,7 +228,9 @@ void lex_file(const char *src, TokList *out)
         }
         bol = 0;
         if (*p == '\'') {
-            metacommand(p + 1, line);
+            inc = metacommand(p + 1, line);
+            if (inc)
+                include_file(inc, line, out, depth);
             while (*p && *p != '\n')
                 p++;
             continue;
@@ -227,7 +321,9 @@ void lex_file(const char *src, TokList *out)
             if (kw >= 0 && t.suffix == '$')
                 kw = -1;
             if (kw == KW_REM) {
-                metacommand(p, line);
+                inc = metacommand(p, line);
+                if (inc)
+                    include_file(inc, line, out, depth);
                 while (*p && *p != '\n')
                     p++;
                 free(b.s);
@@ -303,7 +399,5 @@ void lex_file(const char *src, TokList *out)
     memset(&t, 0, sizeof t);
     t.kind = TK_NL;
     t.line = line;
-    push(out, t);
-    t.kind = TK_EOF;
     push(out, t);
 }

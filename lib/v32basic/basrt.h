@@ -59,10 +59,12 @@ typedef struct {
     int len;
     const char *text;
     float num;
+    int isnum;                  /* 0: a word or a quoted string, which READ into a number refuses */
 } bas_datum;
 
 /* run-time errors (QBasic's numbers) */
 enum {
+    BAS_ERR_SYNTAX = 2,         /* Syntax error (READ of a word into a number) */
     BAS_ERR_RETURN = 3,         /* RETURN without GOSUB */
     BAS_ERR_DATA = 4,           /* Out of DATA */
     BAS_ERR_ILLEGAL = 5,        /* Illegal function call */
@@ -116,6 +118,7 @@ bstr bas_tret(bstr s, int mark);
 bstr bas_tret_free(bstr *s, int mark);
 int  bas_len(bstr s);
 int  bas_asc(bstr s);
+int  bas_ascat(bstr s, int pos);
 float bas_val(bstr s);
 int  bas_instr(int start, bstr a, bstr b);
 bstr bas_left(bstr s, int n);
@@ -171,6 +174,8 @@ bstr bas_inkey(void);
 int  bas_csrlin(void);
 int  bas_pos(void);
 int  bas_pad(int button, int port);
+int  bas_padpressed(int button, int port);
+int  bas_padheld(int button, int port);
 int  bas_keydown(int key);
 int  bas_frames(void);
 void bas_cls(void);
@@ -187,6 +192,7 @@ int  bas_gcolor(int c);
 #define bas_rgb(r, g, b) ((int)(0xFF000000 | (((b) & 255) << 16) | (((g) & 255) << 8) | ((r) & 255)))
 #define bas_rgba(r, g, b, a) ((int)((((a) & 255) << 24) | (((b) & 255) << 16) | (((g) & 255) << 8) | ((r) & 255)))
 void bas_spritedef(int n, int tex, int x1, int y1, int x2, int y2, int hh, int hx, int hy);
+void bas_drawtext(float x, float y, bstr text, int hs, float scale, int ht, int tint);
 void bas_sprite(int n, float x, float y, int hsx, float sx, int hsy, float sy, int ha, float angle, int ht, int tint);
 
 /* sound: cartridge sounds on the 16 SPU channels */

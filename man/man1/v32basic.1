@@ -74,7 +74,22 @@ for png2vircon to make, each
 .B SOUNDFILE
 file as a
 .I .vsnd
-for wav2vircon).
+for wav2vircon), and write the build scripts
+.I Make.sh
+and
+.I Make.bat
+beside the program: they rebuild the cartridge into
+.I bin/
+(intermediate files in
+.IR obj/ ),
+run v32opt when it is there and
+.B NO_OPT
+is unset, and are never written over a script v32basic did not write.
+.TP
+.B \-\-no\-build\-scripts
+With
+.BR \-\-rom\-xml ,
+do not write Make.sh and Make.bat.
 .TP
 .BR \-\-bounds\-check ", " \-\-no\-bounds\-check
 Check array subscripts at run time (the default), or not.

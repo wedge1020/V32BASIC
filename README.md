@@ -19,7 +19,8 @@ make                                     # bin/v32basic
 bin/v32basic hello.bas                   # hello.c
 bin/v32basic hello.bas -o hello.vbin     # runs v32cc --hosted and v32as too
 packrom ...                              # wrap the .vbin in a cartridge, as for any v32cc program
-bin/v32basic game.bas -o game.vbin --rom-xml=game.xml   # with textures or sounds: packrom's definition too
+bin/v32basic game.bas -o obj/game.vbin --rom-xml=obj/game.xml   # packrom's definition, Make.sh and Make.bat
+./Make.sh                                # the whole cartridge: bin/game.v32
 make check                               # tests/run.sh: needs v32cc, v32as, v32sim
 make version [VERSION=YYYYMMDD-dev]      # show the version, or set it everywhere
 make archive                             # ../v32basic-project-YYYYMMDD.zip
@@ -49,8 +50,9 @@ v32cc's `;@src` debug lines, so v32sim and v32prof report `prog.bas:LINE`.
 
 As in v32c++ and v32lua, the run time stays small and the expensive parts are switches:
 
-- Array subscripts are checked by default (`Subscript out of range`); `--no-bounds-check`
-  indexes directly, about 3x faster on array-heavy loops.
+- Array subscripts are checked by default (`Subscript out of range`, one unsigned comparison
+  per dimension); `--no-bounds-check` indexes directly. In the scroller tutorial game the
+  checks are about a third of the CPU time.
 - There is no garbage collector. A string variable owns one malloc'd buffer that is reused
   when the new value fits; string temporaries live in a scratch area (`--tmp-words`, default
   16384 words) that each statement resets, so nothing leaks and nothing needs collecting.
