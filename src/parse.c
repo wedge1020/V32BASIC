@@ -1324,6 +1324,32 @@ static Stmt *statement(P *p)
             }
             s->b = expr(p);
             return s;
+        case KW_SYNTHPLAY:      /* SYNTHPLAY cue / SYNTHSFX cue / SYNTHSTOP [cue] / SYNTHVOLUME level */
+        case KW_SYNTHSFX:
+        case KW_SYNTHSTOP:
+        case KW_SYNTHVOLUME:
+            s = new_stmt(p, S_SYNTH, line);
+            s->ival = kw == KW_SYNTHPLAY ? 0 : kw == KW_SYNTHSFX ? 1 : kw == KW_SYNTHSTOP ? 2 : 4;
+            if (kw != KW_SYNTHSTOP || (!at_end(p) && !iskw(p, KW_ELSE)))
+                s->a = expr(p);
+            return s;
+        case KW_SYNTHNOTE: {    /* SYNTHNOTE voice, instrument, note [, [frames] [, volume]] */
+            int k;
+            s = new_stmt(p, S_SYNTH, line);
+            s->ival = 3;
+            s->a = expr(p);
+            for (k = 0; k < 4 && acceptop(p, ','); k++) {
+                Expr *e = NULL;
+                if (!at_end(p) && !isop(p, ',') && !iskw(p, KW_ELSE))
+                    e = expr(p);
+                vec_push(&s->items, e);
+            }
+            if (isop(p, ',') || s->items.n < 2 || !s->items.v[0] || !s->items.v[1]) {
+                error_at(line, "SYNTHNOTE takes: voice, instrument, note [, frames [, volume]]");
+                sync_stmt(p);
+            }
+            return s;
+        }
         case KW_SAVEDATA:       /* SAVEDATA file$, item [, item...]; an item may be a whole array a() */
         case KW_LOADDATA:       /* LOADDATA file$, variable [, variable...] */
             s = new_stmt(p, kw == KW_SAVEDATA ? S_SAVEDATA : S_LOADDATA, line);

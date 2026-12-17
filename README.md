@@ -9,10 +9,11 @@ command (lower case, like the other v32 tools), turns a `.bas` program into C, a
 `PEEK`, `POKE`, `VARPTR` and `ASM` reach the hardware directly. `TEXTURE("file.png")` puts an
 image in the cartridge, and `SPRITEDEF` and `SPRITE` draw pieces of it, scaled, mirrored, turned
 and tinted, for games that clear and draw each frame. `SOUNDFILE("file.wav")` and `PLAYSOUND`
-play cartridge sounds on the console's 16 channels, and `SAVEDATA` and `LOADDATA` keep numbers,
+play cartridge sounds on the console's 16 channels, `'$TONE` and `SYNTHPLAY` play V32SYNTH music
+and effects note by note from a small `.tone` file, and `SAVEDATA` and `LOADDATA` keep numbers,
 strings and arrays on the memory card.
 
-Version: `20261213-dev` (a pilot: see "Status" below).
+Version: `20261217-dev` (a pilot: see "Status" below).
 
 ```sh
 make                                     # bin/v32basic

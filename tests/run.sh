@@ -119,6 +119,17 @@ if "$v32basic" "$here/sound.bas" -o "$out/sound.vbin" >"$out/sound.txt" 2>&1 &&
 fi
 check sound
 
+# V32SYNTH: '$TONE writes the waveforms beside the tone file (nestri, square, pulse25 in sound
+# order); the screen, then how many notes the SPU started
+if "$v32basic" "$here/synth.bas" -o "$out/synth.vbin" >"$out/synth.txt" 2>&1 &&
+    python3 -I "$here/mkcart.py" "$out/synth.vbin" "$out/synth.v32" "$here/tone/v32synth_nestri.wav" \
+        "$here/tone/v32synth_square.wav" "$here/tone/v32synth_pulse25.wav"; then
+    "$V32SIM" -r -q --fast --max-frames=300 --console --frame-stats="$out/synth.csv" \
+        "$out/synth.v32" >"$out/synth.txt" 2>"$out/synth.err" </dev/null
+    grep -E '^\[frame-stats\] spu\.plays ' "$out/synth.err" | awk '{print "spu.plays", $NF}' >>"$out/synth.txt"
+fi
+check synth
+
 # the memory card: card.bas saves on a blank card, then loads on the second run; card_errors.bas
 # meets one error with no card, this card, a blank card and another game's card
 python3 -I "$here/mkcart.py" --blank-card "$out/card.memc"
@@ -186,6 +197,21 @@ check include_errors
 echo "exit $?" >>"$out/include_meta_errors.txt"
 sed -i "s|$here/||g" "$out/include_meta_errors.txt"
 check include_meta_errors
+
+"$v32basic" "$here/synth_errors.bas" -o "$out/synth_errors.c" >"$out/synth_errors.txt" 2>&1
+echo "exit $?" >>"$out/synth_errors.txt"
+sed -i "s|$here/||g" "$out/synth_errors.txt"
+check synth_errors
+
+"$v32basic" "$here/synth_syntax.bas" -o "$out/synth_syntax.c" >"$out/synth_syntax.txt" 2>&1
+echo "exit $?" >>"$out/synth_syntax.txt"
+sed -i "s|$here/||g" "$out/synth_syntax.txt"
+check synth_syntax
+
+"$v32basic" "$here/synth_notone.bas" -o "$out/synth_notone.c" >"$out/synth_notone.txt" 2>&1
+echo "exit $?" >>"$out/synth_notone.txt"
+sed -i "s|$here/||g" "$out/synth_notone.txt"
+check synth_notone
 
 # the C alone, then by hand through v32cc (what the docs show)
 "$v32basic" "$top/samples/classic.bas" -o "$out/classic_by_hand.c" &&

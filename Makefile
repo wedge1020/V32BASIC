@@ -15,12 +15,12 @@ CC ?= cc
 CFLAGS ?= -O2 -g -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare -std=gnu99
 PREFIX ?= /usr/local
 
-SRCS = src/util.c src/lex.c src/parse.c src/sema.c src/emit.c src/scripts.c src/main.c
+SRCS = src/util.c src/lex.c src/parse.c src/sema.c src/emit.c src/scripts.c src/main.c src/v32synth.c
 OBJS = $(SRCS:src/%.c=build/%.o)
 
 all: bin/v32basic
 
-build/%.o: src/%.c inc/v32basic.h
+build/%.o: src/%.c inc/v32basic.h inc/v32synth.h
 	@mkdir -p build
 	$(CC) $(CFLAGS) -Iinc -c $< -o $@
 
@@ -57,6 +57,7 @@ install: bin/v32basic
 
 clean:
 	rm -rf build bin tests/out
+	rm -f tests/tone/v32synth_*.wav
 
 # archive: a zip of the project beside it, named by the version's date (../v32basic-project-YYYYMMDD.zip)
 archive: clean

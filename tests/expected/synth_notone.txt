@@ -1,0 +1,2 @@
+synth_notone.bas:2: error: the synth needs a tone file: add '$TONE: 'music.tone' to the program
+exit 1

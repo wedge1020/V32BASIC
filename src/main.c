@@ -302,6 +302,7 @@ int main(int argc, char **argv)
     {
         const char *slash = strrchr(in, '/');
         o.src_name = slash ? slash + 1 : in;
+        g_src_dir = slash ? xprintf("%.*s", (int)(slash - in) + (slash == in), in) : ".";
     }
     src = read_source(in, 0);
     lex_file(src, &toks);

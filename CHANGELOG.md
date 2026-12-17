@@ -2,6 +2,23 @@
 
 Newest first. The version string is `V32BASIC_VERSION` in `inc/v32basic.h` (`v32basic --version`).
 
+## 2026-12-17 (version `20261217-dev`; V32SYNTH)
+
+- V32SYNTH music and effects: the `'$TONE: 'file.tone'` metacommand (read at translation, errors
+  name the `.tone` file and line; the waveform WAVs are written beside it and become cartridge
+  sounds, so `--rom-xml` and `Make.sh` carry them), `TONE("name")` (a small handle, fine in a
+  SINGLE variable), `SYNTHPLAY`, `SYNTHSFX`, `SYNTHSTOP [cue]`, `SYNTHNOTE voice, instrument,
+  note[, frames][, volume]`, `SYNTHVOLUME` and `SYNTHPLAYING[(cue)]`. The player is v32cc's
+  `<v32synth.h>`; the run time advances it at every wait for a frame (`VSYNC`, `SLEEP`, `INPUT`,
+  `INKEY$`, `END`, ...). A cartridge's audio is the same, sample for sample, as v32cc's and
+  v32lua's for the same `.tone`.
+- With a `'$TONE` file, `PLAYSOUND` with no channel uses channels 0 to 3, and `STOPSOUND`,
+  `PAUSESOUND`, `RESUMESOUND` with no channel act on those (the synth has 4 to 15).
+- The translator carries the V32SYNTH core (`src/v32synth.c`, `inc/v32synth.h`, the same files as
+  v32lua's) to read `.tone` files.
+- New tests `synth` (handles, playing state, a wrong-kind handle), `synth_errors`,
+  `synth_syntax`, `synth_notone`; `make clean` removes the waveform WAVs the tests write.
+
 ## 2026-12-13 (version `20261213-dev`; the pilot)
 
 - Added for the V32BASIC tutorials in v32ref (pong, snake, the scroller, and chapter examples):

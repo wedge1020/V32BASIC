@@ -14,7 +14,9 @@
 #include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include "v32basic.h"
+#include "v32synth.h"
 
 const Builtin builtins[] = {
     /* name     suffix ret      args   C function */
@@ -72,6 +74,8 @@ const Builtin builtins[] = {
     {"SOUNDSTATE", 0, TY_INT, "i",   "bas_soundstate"},
     {"FILEEXISTS", 0, TY_INT, "s",   "bas_fileexists"},
     {"CARDSTATE", 0, TY_INT,  "",    "bas_cardstate"},
+    {"TONE",    0,   TY_INT,  "*",   ""},
+    {"SYNTHPLAYING", 0, TY_INT, "I", "bas_synthplaying"},
     {NULL, 0, 0, NULL, NULL}
 };
 
@@ -388,6 +392,8 @@ static void check_builtin(Expr *e, int bi)
     }
     if (strcmp(b->name, "FILEEXISTS") == 0 || strcmp(b->name, "CARDSTATE") == 0)
         G->uses_card = 1;
+    if ((strcmp(b->name, "TONE") == 0 || strcmp(b->name, "SYNTHPLAYING") == 0) && !G->synth_line)
+        G->synth_line = e->line;
     for (i = 0; i < e->args.n; i++)
         check(e->args.v[i]);
     if (strcmp(b->args, "*") == 0) {
@@ -428,6 +434,43 @@ static void check_builtin(Expr *e, int bi)
                     vec_push(files, a->text);
                 }
                 e->ival = k;
+            }
+        } else if (strcmp(b->name, "TONE") == 0) {
+            /* TONE("theme"): a song, sound effect or instrument of a '$TONE file, by name */
+            Expr *a = e->args.n == 1 ? e->args.v[0] : NULL;
+            const char *exact;
+            int t;
+            e->ival = 0;
+            if (!a || a->kind != E_STR || a->paren)
+                error_at(e->line, "TONE takes one quoted name from a '$TONE file: TONE(\"theme\")");
+            else if (!G->tones.n) {
+                if (!meta_tones.n)      /* else the '$TONE line has its error already */
+                    error_at(e->line, "TONE(\"%s\"): the program has no '$TONE: 'file.tone' line", a->text);
+            }
+            else if ((t = find_tone_name(G, a->text, &exact)) >= 0) {
+                /* a small number, not the address: it stays exact in a SINGLE variable */
+                V32SDoc *d = ((Tone *)G->tones.v[t])->doc;
+                char *c = xprintf("bas_tone%d_%s", t, exact);
+                int k;
+                for (k = 0; k < G->tone_uses.n; k++)
+                    if (strcmp(G->tone_uses.v[k], c) == 0)
+                        break;
+                if (k == G->tone_uses.n) {
+                    vec_push(&G->tone_uses, c);
+                    vec_push(&G->tone_kinds, (void *)(intptr_t)(v32s_find_song(d, exact) >= 0 ? 's' : 'i'));
+                } else
+                    free(c);
+                e->ival = k + 1;
+            } else {
+                if (exact)
+                    error_at(e->line, "TONE(\"%s\"): two names match (%s ...); write it as the file does",
+                             a->text, exact);
+                else if (G->tones.n == 1)
+                    error_at(e->line, "TONE(\"%s\"): %s has no song, sound effect or instrument of that name",
+                             a->text, ((Tone *)G->tones.v[0])->name);
+                else
+                    error_at(e->line, "TONE(\"%s\"): no '$TONE file has a song, sound effect or instrument "
+                             "of that name", a->text);
             }
         } else if (strcmp(b->name, "VARPTR") == 0 || strcmp(b->name, "SADD") == 0) {
             /* the address of a variable, an array element or a field (SADD: of a string's characters) */
@@ -1161,6 +1204,15 @@ static void check_stmt(Stmt *s)
         if (s->b)
             s->b = num_arg(s->b, TY_INT);
         return;
+    case S_SYNTH:
+        if (!G->synth_line)
+            G->synth_line = s->line;
+        if (s->a)
+            s->a = num_arg(s->a, TY_INT);
+        for (i = 0; i < s->items.n; i++)
+            if (s->items.v[i])
+                s->items.v[i] = num_arg(s->items.v[i], TY_INT);
+        return;
     case S_KILL:
         G->uses_card = 1;
         check(s->a);
@@ -1336,10 +1388,111 @@ static void check_proc(Proc *p)
     check_targets(&p->body, &labels);
 }
 
+/* ---- '$TONE files (V32SYNTH) -------------------------------------------------- */
+
+/* the bank holding name: an exact match first, else the one match ignoring case (BASIC's
+   names are); -1 when none or several (then *exact names one of them) */
+int find_tone_name(Program *p, const char *name, const char **exact)
+{
+    int t, k, found = -1, nfound = 0;
+    *exact = NULL;
+    for (t = 0; t < p->tones.n; t++) {
+        V32SDoc *d = ((Tone *)p->tones.v[t])->doc;
+        for (k = 0; k < d->nsongs + d->ninst; k++) {
+            const char *n = k < d->nsongs ? d->songs[k].name : d->inst[k - d->nsongs].name;
+            if (strcmp(n, name) == 0) {
+                *exact = n;
+                return t;
+            }
+        }
+    }
+    for (t = 0; t < p->tones.n; t++) {
+        V32SDoc *d = ((Tone *)p->tones.v[t])->doc;
+        for (k = 0; k < d->nsongs + d->ninst; k++) {
+            const char *n = k < d->nsongs ? d->songs[k].name : d->inst[k - d->nsongs].name;
+            if (strcasecmp(n, name) == 0) {
+                if (nfound++ == 0)
+                    found = t;
+                *exact = n;
+            }
+        }
+    }
+    if (nfound == 1)
+        return found;
+    if (nfound == 0)
+        *exact = NULL;
+    return -1;
+}
+
+/* read each '$TONE file; its waveforms become cartridge sounds (v32synth_<wave>.wav, written
+   beside the tone file, as v32cc's #tone does) */
+static void load_tones(Program *p)
+{
+    int t, w, k;
+    for (t = 0; t < meta_tones.n; t++) {
+        const char *name = meta_tones.v[t];
+        int line = (int)(intptr_t)meta_tone_lines.v[t];
+        const char *slash = strrchr(name, '/');
+        char *path = name[0] == '/' || !g_src_dir ? xstrdup(name) : xprintf("%s/%s", g_src_dir, name);
+        char *dir = slash ? xprintf("%.*s", (int)(slash - name), name) : NULL;
+        char err[512];
+        unsigned used;
+        Tone *tn;
+        V32SDoc *doc = v32s_load(path, err, sizeof err);
+        if (!doc) {
+            error_at(line, "$TONE: %s", err);
+            free(path);
+            free(dir);
+            continue;
+        }
+        tn = xcalloc(1, sizeof *tn);
+        tn->name = xstrdup(name);
+        tn->doc = doc;
+        tn->line = line;
+        used = v32s_waves_used(doc);
+        for (w = 0; w < V32S_WAVES; w++) {
+            char *wav, *wpath;
+            tn->wave_sound[w] = -1;
+            if (!(used & (1u << w)))
+                continue;
+            wav = dir ? xprintf("%s/v32synth_%s.wav", dir, v32s_wave_name(w))
+                      : xprintf("v32synth_%s.wav", v32s_wave_name(w));
+            wpath = wav[0] == '/' || !g_src_dir ? xstrdup(wav) : xprintf("%s/%s", g_src_dir, wav);
+            if (!v32s_write_wave_wav(w, wpath))
+                error_at(line, "$TONE: cannot write %s", wpath);
+            free(wpath);
+            for (k = 0; k < p->sounds.n; k++)
+                if (strcmp(p->sounds.v[k], wav) == 0)
+                    break;
+            if (k == p->sounds.n)
+                vec_push(&p->sounds, wav);
+            else
+                free(wav);
+            tn->wave_sound[w] = k;
+        }
+        /* a name in two files would be ambiguous in TONE() */
+        for (k = 0; k < p->tones.n; k++) {
+            V32SDoc *o = ((Tone *)p->tones.v[k])->doc;
+            int i, j;
+            for (i = 0; i < doc->nsongs + doc->ninst; i++) {
+                const char *n = i < doc->nsongs ? doc->songs[i].name : doc->inst[i - doc->nsongs].name;
+                for (j = 0; j < o->nsongs + o->ninst; j++)
+                    if (strcasecmp(n, j < o->nsongs ? o->songs[j].name : o->inst[j - o->nsongs].name) == 0)
+                        error_at(line, "$TONE: %s and %s both have a %s; rename one", name,
+                                 ((Tone *)p->tones.v[k])->name, n);
+            }
+        }
+        vec_push(&p->tones, tn);
+        free(path);
+        free(dir);
+    }
+}
+
 void sema_program(Program *p)
 {
     int i;
     G = p;
+    load_tones(p);
     /* procedures' signatures first (their return types are needed by callers) */
     for (i = 0; i < p->procs.n; i++) {
         Proc *pr = p->procs.v[i];
@@ -1365,4 +1518,6 @@ void sema_program(Program *p)
     check_proc(p->main);
     for (i = 0; i < p->procs.n; i++)
         check_proc(p->procs.v[i]);
+    if (p->synth_line && !p->tones.n && !meta_tones.n)
+        error_at(p->synth_line, "the synth needs a tone file: add '$TONE: 'music.tone' to the program");
 }

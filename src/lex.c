@@ -8,7 +8,9 @@
  * A comment may hold a metacommand, as in QBasic: '$TITLE: 'text' and
  * '$VERSION: '1.0' set the cartridge title and version, '$SAVEID: 'name' the
  * memory card signature. '$INCLUDE: 'file' puts the lines of another file in
- * place of the comment (the path is relative to the file that names it). */
+ * place of the comment (the path is relative to the file that names it).
+ * '$TONE: 'file.tone' adds a V32SYNTH tone file (named, like TEXTURE and
+ * SOUNDFILE files, from the program's folder); sema.c reads it. */
 #include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
@@ -33,20 +35,22 @@ static void push(TokList *l, Token t)
 char *meta_title;
 char *meta_version;
 char *meta_saveid;
+Vec meta_tones;                     /* '$TONE: char* file names, in order */
+Vec meta_tone_lines;                /* their lines (intptr_t) */
 
 /* a comment's text, after ' or REM: a metacommand, or nothing to do. For '$INCLUDE the
    result is the file's name (the caller reads it), else NULL. */
 static char *metacommand(const char *p, int line)
 {
-    static const char *names[] = {"$TITLE", "$VERSION", "$SAVEID", "$INCLUDE"};
-    char *include = NULL;
-    char **dest[] = {&meta_title, &meta_version, &meta_saveid, &include};
+    static const char *names[] = {"$TITLE", "$VERSION", "$SAVEID", "$INCLUDE", "$TONE"};
+    char *include = NULL, *tone = NULL;
+    char **dest[] = {&meta_title, &meta_version, &meta_saveid, &include, &tone};
     int i;
     while (*p == ' ' || *p == '\t')
         p++;
     if (*p != '$')
         return NULL;
-    for (i = 0; i < 4; i++) {
+    for (i = 0; i < 5; i++) {
         size_t n = strlen(names[i]);
         const char *q;
         Buf b = {0};
@@ -91,6 +95,19 @@ static char *metacommand(const char *p, int line)
             return b.s;
         if (strchr(b.s, '"') || strchr(b.s, '\\'))
             error_at(line, "%s: the value cannot hold \" or \\", names[i]);
+        if (i == 4) {
+            int k;
+            for (k = 0; k < meta_tones.n; k++)
+                if (strcmp(meta_tones.v[k], b.s) == 0)
+                    break;
+            if (k < meta_tones.n)
+                free(b.s);
+            else {
+                vec_push(&meta_tones, b.s);
+                vec_push(&meta_tone_lines, (void *)(intptr_t)line);
+            }
+            return NULL;
+        }
         free(*dest[i]);
         *dest[i] = b.s;
         return NULL;

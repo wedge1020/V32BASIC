@@ -1,0 +1,5 @@
+' V32SYNTH statements written wrong
+SYNTHNOTE 1, 2
+SYNTHNOTE 1, 2, 3, 4, 5, 6
+SYNTHPLAY
+SYNTHVOLUME

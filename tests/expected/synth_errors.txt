@@ -1,0 +1,7 @@
+synth_errors.bas:3: error: $TONE: tone/bad.tone:3: unexpected 'z' in MML
+synth_errors.bas:4: error: $TONE: tone/missing.tone: cannot open the tone file
+synth_errors.bas:5: error: $TONE: tone/clash.tone and tone/test.tone both have a LEAD; rename one
+synth_errors.bas:6: error: TONE("nope"): no '$TONE file has a song, sound effect or instrument of that name
+synth_errors.bas:7: error: TONE takes one quoted name from a '$TONE file: TONE("theme")
+synth_errors.bas:8: error: TONE takes one quoted name from a '$TONE file: TONE("theme")
+exit 1

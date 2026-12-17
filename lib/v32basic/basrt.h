@@ -202,6 +202,13 @@ void bas_soundvolume(float v, int has, int ch);
 void bas_soundspeed(float s, int ch);
 int  bas_soundstate(int ch);
 
+/* the V32SYNTH player ('$TONE; BAS_USE_SYNTH): v32cc's <v32synth.h> on channels 4..15 */
+#ifdef BAS_USE_SYNTH
+void bas_synth(int what, int has, int v);
+void bas_synthnote(int voice, int inst, int note, int frames, int hv, int vol);
+int  bas_synthplaying(int has, int cue);
+#endif
+
 /* the memory card: files of numbers and strings (BAS_USE_CARD is defined only by programs that use it) */
 #ifdef BAS_USE_CARD
 int  bas_cardstate(void);

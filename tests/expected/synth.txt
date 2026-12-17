@@ -1,0 +1,8 @@
+handles 1  2  3  1
+tune playing-1 -1
+coin playing-1
+after the tune 0  0  0
+stopped 0
+Illegal function call
+Press any key to continue
+spu.plays 17

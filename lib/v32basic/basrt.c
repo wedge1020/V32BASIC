@@ -6,6 +6,18 @@
  * keys come from a v32kbd keyboard on bas_kbd_port, with gamepad 0 as a
  * fallback for INKEY$ and the on-screen keyboard for INPUT. */
 
+/* ---- frames ------------------------------------------------------------------ */
+
+/* every wait for the next frame goes through here: with a '$TONE file the synth advances one
+   frame first, so music keeps time whatever the program waits in (VSYNC, SLEEP, INPUT, ...) */
+static void bas_end_frame(void)
+{
+#ifdef BAS_USE_SYNTH
+    synth_update();
+#endif
+    end_frame();
+}
+
 /* ---- errors ------------------------------------------------------------------ */
 
 static void bas_msg_end(const char *msg);
@@ -1367,7 +1379,7 @@ bstr bas_inkey(void)
     if (kb_qn == 0) {
         /* nothing waiting: show the screen and give the frame back */
         v32term_flush();
-        end_frame();
+        bas_end_frame();
         kb_probe();
     }
     k = kb_pop();
@@ -1457,7 +1469,7 @@ static int bas_getkey_line(void)
             if (k)
                 return k >= 256 ? 0 : k;
             v32term_flush();
-            end_frame();
+            bas_end_frame();
             kb_probe();
         }
     }
@@ -1633,7 +1645,7 @@ void bas_sleep(float s)
     kb_probe();
     kb_qn = 0;
     for (;;) {
-        end_frame();
+        bas_end_frame();
         if (bas_any_key())
             return;
         if (frames > 0 && --frames == 0)
@@ -1644,7 +1656,7 @@ void bas_sleep(float s)
 void bas_vsync(void)
 {
     v32term_flush();
-    end_frame();
+    bas_end_frame();
 }
 
 void bas_beep(void)
@@ -1667,6 +1679,14 @@ static void bas_check_channel(int ch)
         bas_error(BAS_ERR_ILLEGAL);
 }
 
+/* channels PLAYSOUND picks from, and STOPSOUND (PAUSESOUND, RESUMESOUND) with no channel acts on:
+   all 16, or 0..3 when the V32SYNTH player has 4..15 */
+#ifdef BAS_USE_SYNTH
+#define BAS_FREE_CHANNELS 4
+#else
+#define BAS_FREE_CHANNELS sound_channels
+#endif
+
 /* PLAYSOUND snd [, [channel] [, [volume] [, [speed] [, loop]]]]: sound -1 is the BIOS sound; with no
    channel (or -1) the first stopped one plays it, and with none stopped nothing plays */
 void bas_playsound(int snd, int hch, int ch, int hv, float vol, int hs, float speed, int hl, int loop)
@@ -1674,10 +1694,10 @@ void bas_playsound(int snd, int hch, int ch, int hv, float vol, int hs, float sp
     if (snd < -1 || snd >= bas_nsounds())
         bas_error(BAS_ERR_ILLEGAL);
     if (!hch || ch == -1) {
-        for (ch = 0; ch < sound_channels; ch++)
+        for (ch = 0; ch < BAS_FREE_CHANNELS; ch++)
             if (get_channel_state(ch) == channel_stopped)
                 break;
-        if (ch == sound_channels)
+        if (ch == BAS_FREE_CHANNELS)
             return;
     } else
         bas_check_channel(ch);
@@ -1695,12 +1715,18 @@ void bas_playsound(int snd, int hch, int ch, int hv, float vol, int hs, float sp
 void bas_soundcmd(int what, int has, int ch)
 {
     if (!has) {
+#ifdef BAS_USE_SYNTH
+        /* the synth's channels (4..15) are left to SYNTHSTOP */
+        for (ch = 0; ch < BAS_FREE_CHANNELS; ch++)
+            bas_soundcmd(what, 1, ch);
+#else
         if (what == 0)
             stop_all_channels();
         else if (what == 1)
             pause_all_channels();
         else
             resume_all_channels();
+#endif
         return;
     }
     bas_check_channel(ch);
@@ -1737,6 +1763,53 @@ int bas_soundstate(int ch)
     bas_check_channel(ch);
     return get_channel_state(ch) - channel_stopped;
 }
+
+#ifdef BAS_USE_SYNTH
+/* a TONE() handle (1..BAS_NTONES) of the kind wanted ('s' a song or sound effect, 'i' an
+   instrument), as the player's address */
+static const int *bas_tone(int h, int kind)
+{
+    if (h < 1 || h > BAS_NTONES || bas_tone_kind[h - 1] != kind)
+        bas_error(BAS_ERR_ILLEGAL);
+    return bas_tone_table[h - 1];
+}
+
+/* SYNTHPLAY (0), SYNTHSFX (1), SYNTHSTOP [cue] (2), SYNTHVOLUME level (4) */
+void bas_synth(int what, int has, int v)
+{
+    switch (what) {
+    case 0: synth_play(bas_tone(v, 's')); break;
+    case 1: synth_sfx(bas_tone(v, 's')); break;
+    case 2:
+        if (has)
+            synth_stop(bas_tone(v, 's'));
+        else
+            synth_stop_music();
+        break;
+    default:
+        if (v < 0 || v > 15)
+            bas_error(BAS_ERR_ILLEGAL);
+        synth_volume(v);
+    }
+}
+
+/* SYNTHNOTE voice, instrument, note [, frames [, volume]] */
+void bas_synthnote(int voice, int inst, int note, int frames, int hv, int vol)
+{
+    const int *in = bas_tone(inst, 'i');
+    if (voice < 1 || voice > 12 || note < 0 || note > 127 || frames < 0 || vol < 0 || vol > 15)
+        bas_error(BAS_ERR_ILLEGAL);
+    synth_note(voice, in, note, frames, vol);
+}
+
+/* SYNTHPLAYING(cue): -1 while a voice plays it; SYNTHPLAYING: -1 while any music plays */
+int bas_synthplaying(int has, int cue)
+{
+    if (has)
+        return synth_playing(bas_tone(cue, 's')) ? -1 : 0;
+    return synth_music_playing() ? -1 : 0;
+}
+#endif
 
 /* ---- graphics --------------------------------------------------------------- */
 
@@ -1793,7 +1866,7 @@ static void g_room(void)
 {
     if (bas_gpu_room() < 4000) {
         v32term_flush();
-        end_frame();
+        bas_end_frame();
     }
 }
 
@@ -1933,7 +2006,7 @@ void bas_sprite(int n, float x, float y, int hsx, float sx, int hsy, float sy, i
         need = -need;
     if (bas_gpu_room() < need + 100) {
         v32term_flush();
-        end_frame();
+        bas_end_frame();
     }
     px = (int)(g_offx + x * g_scale);
     py = (int)(g_offy + y * g_scale);
@@ -1969,7 +2042,7 @@ void bas_drawtext(float x, float y, bstr text, int hs, float scale, int ht, int 
         need = -need;
     if (bas_gpu_room() < need + 100) {
         v32term_flush();
-        end_frame();
+        bas_end_frame();
     }
     px = (int)(g_offx + x * g_scale);
     py = (int)(g_offy + y * g_scale);
@@ -2031,14 +2104,14 @@ static void bas_wait_end(void)
     kb_qn = 0;
     for (;;) {
         int b[11];
-        end_frame();
+        bas_end_frame();
         if (bas_any_key())
             break;
         b[4] = 0;
         if (bas_read_pad(0, b) && b[4])
             break;
     }
-    end_frame();
+    bas_end_frame();
     v32_restart();
 }
 

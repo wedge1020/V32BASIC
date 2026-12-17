@@ -122,6 +122,7 @@ procedures, with labels local to each procedure.
 | sprites | `SPRITEDEF n, texture, (x1, y1)-(x2, y2)[, (hotx, hoty)]`, `SPRITE n, (x, y)[, scalex][, scaley][, angle][, tint]` (see "Textures and sprites") |
 | text in graphics | `DRAWTEXT (x, y), text$[, scale][, tint]`: text in the console's own 10x20 font at a pixel position, over what is drawn, scaled and tinted like a sprite (see "Textures and sprites") |
 | sound | `PLAYSOUND snd[, channel][, volume][, speed][, loop]`, `STOPSOUND [channel]`, `PAUSESOUND [channel]`, `RESUMESOUND [channel]`, `SOUNDVOLUME volume[, channel]`, `SOUNDSPEED speed, channel` (see "Sound and saves") |
+| synth | `SYNTHPLAY cue`, `SYNTHSFX cue`, `SYNTHSTOP [cue]`, `SYNTHNOTE voice, instrument, note[, frames][, volume]`, `SYNTHVOLUME level` (see "Music: V32SYNTH") |
 | saves | `SAVEDATA file$, value, ...`, `LOADDATA file$, variable, ...`, `KILL file$` (see "Sound and saves") |
 | memory | `POKE address, value` (see "Memory and assembly") |
 | assembly | `ASM "instruction" [, "instruction"...]` (see "Memory and assembly") |
@@ -139,6 +140,7 @@ dimensions count from 1).
 Memory: `PEEK(address) VARPTR(variable) SADD(string$)`.
 Colours and textures: `RGB(r, g, b) RGBA(r, g, b, a) TEXTURE("file.png")` (see "Textures and sprites").
 Sound and saves: `SOUNDFILE("file.wav") SOUNDSTATE(channel) CARDSTATE FILEEXISTS(file$)` (see "Sound and saves").
+Music: `TONE("name") SYNTHPLAYING[(cue)]` (see "Music: V32SYNTH").
 
 ## PRINT USING
 
@@ -311,6 +313,55 @@ packrom game.xml -o game.v32
 
 (`tests/mkcart.py` packs `.wav` files as well, and `tests/mkcart.py --blank-card card.memc` makes
 an empty card for `v32sim -M card.memc`.)
+
+## Music: V32SYNTH
+
+V32SYNTH is the tone synth the v32 tools share: one `.tone` text file holds instruments, songs and
+sound effects (MML, one line per channel), and the cartridge plays them note by note from a table
+of 2 words a note, instead of seconds of 44.1 kHz audio in a VSND. The same file works in v32lua,
+v32cc, v32c++ and v32as, and sounds the same in each (the format: V32SYNTH.md with v32lua,
+`docs/SYNTH.md` with v32cc; `v32tone` previews a file and imports MIDI).
+
+```basic
+'$TONE: 'music/chiptune.tone'                   ' beside the program, like SOUNDFILE files
+theme = TONE("theme")                           ' a song, effect or instrument, by name
+SYNTHPLAY theme
+DO
+    IF PADPRESSED(4) THEN SYNTHSFX TONE("coin")    ' effects play over the music
+    IF NOT SYNTHPLAYING THEN SYNTHPLAY theme
+    VSYNC                                       ' the music advances once a frame
+LOOP
+```
+
+- `'$TONE: 'file.tone'` reads the file when the program is translated (an error names the
+  `.tone` file and its line). Its path is relative to the program's folder, as `SOUNDFILE` paths
+  are, also inside an `'$INCLUDE`. A program may name several files; their names must differ.
+  V32BASIC writes one short looped WAV per waveform the file uses, `v32synth_<wave>.wav`, beside
+  the `.tone`: these are cartridge sounds like any `SOUNDFILE`, listed by `--rom-xml` and
+  converted by `Make.sh`.
+- `TONE("name")` is a song, sound effect or instrument of a `'$TONE` file, as a small number
+  fixed at translation (it fits any numeric variable). The name is matched as the file writes it,
+  else ignoring case.
+- `SYNTHPLAY cue` starts a song on the 8 music voices (the song that played stops);
+  `SYNTHSFX cue` plays a song or effect on the 4 effect voices, in turn, so effects overlap.
+  `SYNTHSTOP cue` stops the voices playing that cue, `SYNTHSTOP` alone the music.
+- `SYNTHNOTE voice, instrument, note[, frames][, volume]` plays one note: voice 1 to 12 (9 to 12
+  are the effect voices), an instrument from `TONE`, note a MIDI number (60 is middle C, 0
+  releases the voice), held `frames` frames (0, the default: until released), volume 0 to 15
+  (default 15).
+- `SYNTHVOLUME level`: the synth's master volume, 0 to 15 (15 at the start).
+- `SYNTHPLAYING(cue)` is -1 while a voice plays that cue, else 0; `SYNTHPLAYING` alone is -1
+  while any music plays.
+- The synth advances one frame each time the program waits for a frame: `VSYNC`, `SLEEP`,
+  `INPUT`, `INKEY$` with nothing pressed, `END`, a full drawing queue. A loop that runs for many
+  frames without any of these holds the music still, so give a game loop its `VSYNC`.
+- The synth uses SPU channels 4 to 15. With a `'$TONE` file, `PLAYSOUND` with no channel picks
+  from channels 0 to 3, and `STOPSOUND`, `PAUSESOUND` and `RESUMESOUND` with no channel act on
+  those four only.
+- A handle of the wrong kind (`SYNTHPLAY` of an instrument, `SYNTHNOTE` with a song), a number
+  `TONE` did not give, or a voice, note or volume out of range is `Illegal function call`.
+- The player is v32cc's `<v32synth.h>`: about 1,300 cycles a frame (of 250,000) for a 7-voice
+  song with effects, 330 with nothing playing.
 
 ## Build scripts
 

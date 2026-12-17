@@ -9,8 +9,9 @@
 
 #include <stdio.h>
 #include <stdarg.h>
+#include <stdint.h>
 
-#define V32BASIC_VERSION "20261213-dev"
+#define V32BASIC_VERSION "20261217-dev"
 
 /* ---- util.c ------------------------------------------------------------- */
 typedef struct {
@@ -64,7 +65,8 @@ enum {
     X(STOP) X(STRING) X(SUB) X(SWAP) X(THEN) X(TO) X(TYPE) X(UNTIL) X(USING) X(WEND) X(WHILE) \
     X(XOR) X(BEEP) X(VSYNC) X(WIDTH) X(KEY) X(DEFFN_UNUSED) X(POKE) X(ASM) X(SPRITE) X(SPRITEDEF) \
     X(PLAYSOUND) X(STOPSOUND) X(PAUSESOUND) X(RESUMESOUND) X(SOUNDVOLUME) X(SOUNDSPEED) \
-    X(SAVEDATA) X(LOADDATA) X(KILL) X(DRAWTEXT)
+    X(SAVEDATA) X(LOADDATA) X(KILL) X(DRAWTEXT) \
+    X(SYNTHPLAY) X(SYNTHSFX) X(SYNTHSTOP) X(SYNTHNOTE) X(SYNTHVOLUME)
 
 enum {
 #define KWENUM(n) KW_##n,
@@ -99,6 +101,9 @@ char *read_source(const char *path, int line);    /* a file, or NULL after an er
 extern char *meta_title;           /* '$TITLE: metacommand, or NULL */
 extern char *meta_version;         /* '$VERSION: */
 extern char *meta_saveid;          /* '$SAVEID: the memory card signature */
+extern Vec meta_tones;              /* '$TONE: tone file names (char*), relative to the program's folder */
+extern Vec meta_tone_lines;         /* their lines (intptr_t) */
+extern const char *g_src_dir;       /* the program's folder (main.c), for reading tone files */
 
 /* ---- types --------------------------------------------------------------- */
 enum { TY_NONE, TY_INT, TY_SNG, TY_STR, TY_REC };
@@ -161,7 +166,7 @@ enum {
     S_CLS, S_LOCATE, S_COLOR, S_DATA, S_READ, S_RESTORE, S_RANDOMIZE, S_SWAP, S_SLEEP,
     S_PSET, S_LINE, S_CIRCLE, S_BEEP, S_VSYNC, S_SCREEN, S_NOP, S_CONST, S_SHARED,
     S_POKE, S_ASM, S_MIDSET, S_SPRITEDEF, S_SPRITE, S_DRAWTEXT, S_PLAYSOUND, S_SOUNDCMD, S_SOUNDVOLUME,
-    S_SOUNDSPEED, S_SAVEDATA, S_LOADDATA, S_KILL
+    S_SOUNDSPEED, S_SAVEDATA, S_LOADDATA, S_KILL, S_SYNTH
 };
 
 typedef struct Stmt Stmt;
@@ -271,7 +276,22 @@ typedef struct {
     Vec textures;           /* char*: TEXTURE("file") paths, in order of first use */
     Vec sounds;             /* char*: SOUNDFILE("file") paths */
     int uses_card;          /* SAVEDATA, LOADDATA, KILL, CARDSTATE, FILEEXISTS */
+    Vec tones;              /* Tone*: '$TONE files, read by sema */
+    Vec tone_uses;          /* char*: the C names TONE() hands out, handle = index + 1 */
+    Vec tone_kinds;         /* intptr_t per use: 's' song or sound effect, 'i' instrument */
+    int synth_line;         /* the first SYNTH... statement or TONE()/SYNTHPLAYING, or 0 */
 } Program;
+
+/* a '$TONE file (V32SYNTH): the bank is v32synth_bank_bas_toneN, its names bas_toneN_name */
+
+typedef struct {
+    char *name;             /* as written in '$TONE */
+    void *doc;              /* V32SDoc * (v32synth.h) */
+    int wave_sound[9];      /* cartridge sound of each waveform (-1: unused), V32S_WAVES */
+    int line;
+} Tone;
+/* TONE("name"): the bank and the name as the file writes it, or -1 (sema.c) */
+int find_tone_name(Program *p, const char *name, const char **exact);
 
 /* ---- parse.c, sema.c, emit.c -------------------------------------------- */
 Program *parse_program(TokList *toks);

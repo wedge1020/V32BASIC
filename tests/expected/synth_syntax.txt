@@ -1,0 +1,5 @@
+synth_syntax.bas:2: error: SYNTHNOTE takes: voice, instrument, note [, frames [, volume]]
+synth_syntax.bas:3: error: SYNTHNOTE takes: voice, instrument, note [, frames [, volume]]
+synth_syntax.bas:4: error: expected an expression but found end of line
+synth_syntax.bas:5: error: expected an expression but found end of line
+exit 1

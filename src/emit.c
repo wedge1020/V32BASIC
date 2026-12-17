@@ -18,6 +18,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "v32basic.h"
+#include "v32synth.h"
 
 static FILE *out;
 static Program *G;
@@ -249,6 +250,10 @@ static char *builtin_call(Expr *e)
         return xprintf("BAS_TEX%ld", e->ival);
     if (!strcmp(b->name, "SOUNDFILE"))
         return xprintf("BAS_SND%ld", e->ival);
+    if (!strcmp(b->name, "TONE"))
+        return xprintf("%ld", e->ival);
+    if (!strcmp(b->name, "SYNTHPLAYING"))
+        return xprintf("bas_synthplaying(%d, %s)", e->args.n, e->args.n ? ce(a0) : "0");
     if (!strcmp(b->name, "VARPTR"))
         return xprintf("((int)&%s)", ce(a0));
     if (!strcmp(b->name, "SADD"))
@@ -989,6 +994,21 @@ static void emit_stmt(Stmt *s)
         else
             fprintf(out, "bas_kill(%s);\n", ce(s->a));
         return;
+    case S_SYNTH:
+        /* TONE() handles: bas_tone_table[] (emit_program), checked by the run time */
+        if (stmt_makes_tmp(s)) {
+            ind();
+            fputs("bas_tmp_top = _tm;\n", out);
+        }
+        ind();
+        if (s->ival == 3) {
+            int nk = s->items.n;
+            fprintf(out, "bas_synthnote(%s, %s, %s, %s, %d, %s);\n", ce(s->a), ce(s->items.v[0]), ce(s->items.v[1]),
+                    nk > 2 && s->items.v[2] ? ce(s->items.v[2]) : "0", nk > 3 && s->items.v[3] != NULL,
+                    nk > 3 && s->items.v[3] ? ce(s->items.v[3]) : "15");
+        } else
+            fprintf(out, "bas_synth(%d, %d, %s);\n", (int)s->ival, s->a != NULL, s->a ? ce(s->a) : "0");
+        return;
     case S_SAVEDATA:
     case S_LOADDATA: {
         int k;
@@ -1342,7 +1362,33 @@ void emit_program(Program *p, FILE *f, EmitOpts *o)
         fprintf(out, "#define BAS_USE_CARD 1\n#define BAS_SAVEID \"%s\"\n", id.s ? id.s : "V32BASIC");
         free(id.s);
     }
+    if (p->tones.n)
+        fputs("#define BAS_USE_SYNTH 1\n", out);
     fputs("#include \"basrt.h\"\n\n", out);
+    if (p->tones.n) {
+        /* '$TONE: the V32SYNTH player (v32cc's <v32synth.h>) and one bank per file */
+        fputs("#include <v32synth.h>\n", out);
+        for (i = 0; i < p->tones.n; i++) {
+            Tone *t = p->tones.v[i];
+            char name[32], *text;
+            snprintf(name, sizeof name, "bas_tone%d", i);
+            text = v32s_c_bank(t->doc, name, t->wave_sound, "");
+            if (!text)
+                fatal("out of memory");
+            fprintf(out, "/* '$TONE: '%s' */\n%s\n", t->name, text);
+            free(text);
+        }
+        /* what TONE("name") returns: 1 + an index in this table */
+        fprintf(out, "#define BAS_NTONES %d\nstatic const int *const bas_tone_table[%d] = {\n", p->tone_uses.n,
+                p->tone_uses.n ? p->tone_uses.n : 1);
+        for (i = 0; i < p->tone_uses.n; i++)
+            fprintf(out, "    %s,\n", (char *)p->tone_uses.v[i]);
+        fputs(p->tone_uses.n ? "};\nstatic const char bas_tone_kind[] = \"" : "    0\n};\nstatic const char bas_tone_kind[] = \"",
+              out);
+        for (i = 0; i < p->tone_uses.n; i++)
+            fputc((int)(intptr_t)p->tone_kinds.v[i], out);
+        fputs("\";\n\n", out);
+    }
     for (i = 0; i < p->recs.n; i++) {
         RecDef *r = p->recs.v[i];
         fprintf(out, "typedef struct {\n");

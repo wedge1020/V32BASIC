@@ -4,6 +4,7 @@
 #include "v32basic.h"
 
 const char *g_file = "<input>";
+const char *g_src_dir;
 const char *g_files[MAX_FILES];
 int g_nfiles = 1;
 
