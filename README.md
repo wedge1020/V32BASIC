@@ -22,7 +22,7 @@ bin/V32BASIC hello.bas -o hello.vbin     # runs v32cc --hosted and v32as too
 packrom ...                              # wrap the .vbin in a cartridge, as for any v32cc program
 bin/V32BASIC game.bas -o obj/game.vbin --rom-xml=obj/game.xml   # packrom's definition, Make.sh and Make.bat
 ./Make.sh                                # the whole cartridge: bin/game.v32
-make check                               # tests/run.sh: needs v32cc, v32as, v32sim
+make check                               # tests/run.sh: needs v32cc, v32as, v32sim (also beside it, as in v32tools)
 make version [VERSION=YYYYMMDD-dev]      # show the version, or set it everywhere
 make archive                             # ../V32BASIC-project-YYYYMMDD.zip
 ```
@@ -69,6 +69,7 @@ library. It builds on Linux, macOS, Windows (MSYS2 UCRT64 or CLANGARM64), OpenBS
 ```sh
 make                      # bin/V32BASIC
 make check                # the tests (needs v32cc, v32as, v32sim; V32CC, V32AS, V32SIM name them)
+make test                 # the same when they are found, else only the translation to C
 make install              # to your home folder: ~/bin/V32BASIC, ~/share/V32BASIC/lib, ~/man
 make sysinstall           # to /usr/local, in the v32tools layout (sudo as needed)
 make uninstall            # remove the home-folder install (sysuninstall: the /usr/local one)
@@ -80,6 +81,9 @@ make dist                 # V32BASIC-VERSION-OS-ARCH.zip, laid out for the v32to
 `/usr/local/Vircon32/v32tools/docs/V32BASIC` and the manual page in `/usr/local/share/man`
 (`SYSPREFIX=` names another prefix; `DESTDIR=` stages it). `make install PREFIX=/opt/v32` uses
 the same layout under another prefix.
+
+V32BASIC is listed in [v32tools](https://github.com/wedge1020/v32tools), so `make V32BASIC`,
+`make test`, `make sysinstall` and the rest there build, test and install it with the other tools.
 
 CMake does the same:
 

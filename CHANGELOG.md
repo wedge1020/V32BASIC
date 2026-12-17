@@ -28,6 +28,13 @@ Newest first. The version string is `V32BASIC_VERSION` in `inc/V32BASIC.h` (`V32
 - Portability: Windows (spawning v32cc and v32as, the binary's own path, no `open_memstream`),
   macOS and the BSDs (the binary's own path). `fatal()` is marked `noreturn`, which silences a
   false `-Wformat-overflow` warning at `-O3`.
+- Listed in v32tools (`tools.list`): `make test` there runs V32BASIC's `test`, which runs the
+  full suite when v32cc, v32as, v32sim and python3 are found (environment, `PATH`, or the builds of
+  the sibling folders `../v32cc`, `../v32as`, `../v32sim`; CMake looks in their CMake build trees
+  too), and otherwise translates every program to C and says what it skipped. `make check` still
+  needs them all.
+- `--print-runtime-dir` prints a plain absolute path (`/usr/local/Vircon32/...`, not
+  `/usr/local/bin/../Vircon32/...`).
 - `tests/run.sh BINARY` tests another build; no GNU-only `sed -i`. New `tests/mancheck.sh`
   and `tests/package_test.sh` (an unpacked release zip).
 

@@ -2,7 +2,10 @@
 # tests/run.sh -- builds each test and sample with V32BASIC, v32cc and v32as, runs it in
 # v32sim and compares the text screen with tests/expected/NAME.txt.
 #   sh tests/run.sh [V32BASIC]: the translator to test (default: bin/V32BASIC, the build's)
-#   V32CC, V32AS, V32SIM: the tools (default: from PATH)
+#   V32CC, V32AS, V32SIM: the tools (default: from PATH, then the builds of the sibling folders
+#     ../v32cc, ../v32as and ../v32sim, as v32tools lays the tools out under tools/)
+#   OPTIONAL=1: when a tool (or python3) is missing, only translate the samples and tests to C,
+#     say what was skipped and pass (make test; make check needs them all)
 #   UPDATE=1: write the expected files instead of comparing
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
@@ -10,15 +13,39 @@ top=$(cd "$here/.." && pwd)
 basic=${1:-"$top/bin/V32BASIC"}
 [ -f "$basic" ] || [ ! -f "$basic.exe" ] || basic="$basic.exe"
 case "$basic" in /*) ;; */*) basic="$(pwd)/$basic" ;; esac
-V32CC=${V32CC:-v32cc}; V32AS=${V32AS:-v32as}; V32SIM=${V32SIM:-v32sim}
+sibling() {   # NAME: NAME on PATH, else ../NAME/bin/NAME[.exe] beside this project, else NAME
+    if command -v "$1" >/dev/null 2>&1; then echo "$1"; return; fi
+    for f in "$top/../$1/bin/$1" "$top/../$1/bin/$1.exe"; do
+        [ -f "$f" ] && [ -x "$f" ] && { (cd "$(dirname "$f")" && echo "$(pwd)/$(basename "$f")"); return; }
+    done
+    echo "$1"
+}
+V32CC=${V32CC:-$(sibling v32cc)}; V32AS=${V32AS:-$(sibling v32as)}; V32SIM=${V32SIM:-$(sibling v32sim)}
 export V32CC V32AS
 out="$here/out"
 mkdir -p "$out" "$here/expected"
 pass=0; fail=0
 
-for tool in "$V32CC" "$V32AS" "$V32SIM"; do
-    command -v "$tool" >/dev/null 2>&1 || { echo "run.sh: $tool not found (set V32CC, V32AS, V32SIM)"; exit 2; }
+missing=
+for tool in "$V32CC" "$V32AS" "$V32SIM" python3; do
+    command -v "$tool" >/dev/null 2>&1 || missing="$missing $tool"
 done
+if [ -n "$missing" ]; then
+    if [ "${OPTIONAL:-0}" != 1 ]; then
+        echo "run.sh: not found:$missing (set V32CC, V32AS, V32SIM, or put them on PATH)"; exit 2
+    fi
+    # translation only: every sample and test program must become C (the tests of error
+    # messages are left to the full run)
+    for f in "$top"/samples/*.bas "$here"/*.bas; do
+        n=$(basename "$f" .bas)
+        case $n in compile_errors|include_errors|include_meta_errors|meta_errors|type_errors|\
+                   synth_errors|synth_syntax|synth_notone) continue ;; esac
+        if "$basic" "$f" -o "$out/$n.c" >"$out/$n.log" 2>&1; then pass=$((pass + 1))
+        else fail=$((fail + 1)); echo "FAIL $n (translation)"; sed 's/^/    /' "$out/$n.log"; fi
+    done
+    echo "$pass translated, $fail failed; the cartridge tests were skipped (not found:$missing)"
+    [ "$fail" -eq 0 ]; exit
+fi
 
 unhere() {   # FILE [g]: take the tests folder out of the paths in FILE (no sed -i: BSD sed differs)
     sed "s|$here/||${2-}" "$1" >"$1.tmp" && mv "$1.tmp" "$1"

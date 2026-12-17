@@ -86,10 +86,14 @@ $(BIN): $(OBJS)
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(LDFLAGS) $(OBJS) -o $@ -lm
 
-# tests/run.sh needs v32cc, v32as and v32sim (V32CC, V32AS, V32SIM or PATH)
+# tests/run.sh needs v32cc, v32as, v32sim and python3 (V32CC, V32AS, V32SIM, PATH, or the builds in
+# the sibling folders ../v32cc, ../v32as, ../v32sim, as v32tools has them under tools/).
+# check: all of it, or fail; test: the same when they are there, else translation only and the man
+# page lint (what `make test` in v32tools runs)
 check: $(BIN)
 	sh tests/run.sh $(BIN)
-test: check
+test: $(BIN) mancheck
+	OPTIONAL=1 sh tests/run.sh $(BIN)
 
 mancheck:
 	@sh tests/mancheck.sh $(MANPAGE)

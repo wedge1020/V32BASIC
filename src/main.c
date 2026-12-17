@@ -177,8 +177,15 @@ static char *find_runtime(void)
     if (dir)
         for (i = 0; i < sizeof rel / sizeof rel[0]; i++) {
             c = xprintf("%s/%s", dir, rel[i]);
-            if (is_file(xprintf("%s/basrt.h", c)))
-                return c;
+            if (is_file(xprintf("%s/basrt.h", c))) {
+                char *r = abs_path(c), *q;   /* bin/../Vircon32/... -> /usr/local/Vircon32/... */
+                if (!r)
+                    return c;
+                for (q = r; *q; q++)
+                    if (*q == '\\')
+                        *q = '/';
+                return r;
+            }
         }
 #ifdef V32BASIC_LIBDIR
     if (is_file(V32BASIC_LIBDIR "/basrt.h"))

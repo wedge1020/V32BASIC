@@ -35,7 +35,8 @@
 #   full suite (tests/run.sh: every test and sample compiled, assembled and
 #   run in v32sim) only when v32cc, v32as, v32sim and python3 are found
 #   (PATH, or -DV32CC=... -DV32AS=... -DV32SIM=...; the environment
-#   variables of the same names work too).
+#   variables of the same names work too; inside v32tools the sibling
+#   tools' builds are found as well).
 # ----------------------------------------------------------------------------
 
 cmake_minimum_required(VERSION 3.13...3.31)
@@ -140,7 +141,12 @@ if(BUILD_TESTING)
             set(${tool} "$ENV{${tool}}")
         endif()
         if(NOT ${tool})
-            find_program(${tool} NAMES ${name})
+            # the sibling tools as v32tools lays them out, then PATH: tools/<name> built with
+            # make (bin/), or with v32tools' CMake backend (build/cmake/<name>, beside this tree)
+            find_program(${tool} NAMES ${name}
+                         HINTS "${CMAKE_CURRENT_SOURCE_DIR}/../${name}/bin"
+                               "${CMAKE_CURRENT_BINARY_DIR}/../${name}"
+                               "${CMAKE_CURRENT_BINARY_DIR}/../${name}/bin")
         endif()
     endforeach()
     find_program(V32B_PYTHON NAMES python3)
