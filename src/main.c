@@ -1,23 +1,38 @@
-/* main.c -- the v32basic command line.
+/* main.c -- the V32BASIC command line.
  *
- *   v32basic [options] PROGRAM.bas [-o OUT]
+ *   V32BASIC [options] PROGRAM.bas [-o OUT]
  *
  * OUT ending in .c (the default, PROGRAM.c) is the C for v32cc. Ending in
- * .asm, v32basic also runs v32cc --hosted on it; ending in .vbin, v32as
+ * .asm, V32BASIC also runs v32cc --hosted on it; ending in .vbin, v32as
  * after that. */
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
 #include <sys/stat.h>
-#include <sys/wait.h>
 #include <limits.h>
-#include "v32basic.h"
+#ifdef _WIN32
+#include <windows.h>
+#include <process.h>
+#include <direct.h>
+#else
+#include <unistd.h>
+#include <sys/wait.h>
+#endif
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#endif
+#include "V32BASIC.h"
+
+#ifndef PATH_MAX
+#define PATH_MAX 4096
+#endif
+
+static const char *argv0;      /* for self_dir() where the system cannot say where we are */
 
 static void usage(FILE *f)
 {
-    fputs("Usage: v32basic [options] PROGRAM.bas\n"
+    fputs("Usage: V32BASIC [options] PROGRAM.bas\n"
           "  Translates a V32BASIC (QBasic-style) program to C for v32cc --hosted, and on\n"
-          "  request compiles and assembles it (man v32basic, docs/USAGE.md).\n"
+          "  request compiles and assembles it (man V32BASIC, docs/USAGE.md).\n"
           "\n"
           "Output:\n"
           "  -o FILE            FILE.c: the C (the default is PROGRAM.c)\n"
@@ -27,8 +42,8 @@ static void usage(FILE *f)
           "                     .c output) and v32cc -g / v32as -g on the later steps\n"
           "  --no-line-markers  no #line markers\n"
           "  --keep-c           keep PROGRAM.c when the output is .asm or .vbin\n"
-          "  --cc=PATH          v32cc to run (default: $V32CC, beside v32basic, or PATH)\n"
-          "  --as=PATH          v32as to run (default: $V32AS, beside v32basic, or PATH)\n"
+          "  --cc=PATH          v32cc to run (default: $V32CC, beside V32BASIC, or PATH)\n"
+          "  --as=PATH          v32as to run (default: $V32AS, beside V32BASIC, or PATH)\n"
           "  --cc-opt=OPT       pass OPT to v32cc (repeatable)\n"
           "  --rom-xml=FILE     with .asm or .vbin output: have v32cc write packrom's ROM\n"
           "                     definition (title, version, TEXTURE and SOUNDFILE files)\n"
@@ -46,6 +61,8 @@ static void usage(FILE *f)
           "Diagnostics:\n"
           "  -Werror            treat warnings as errors\n"
           "  --version          print the version\n"
+          "  --print-runtime-dir  print the folder of the run time (basrt.h, basrt.c) that\n"
+          "                     V32BASIC passes to v32cc, and exit\n"
           "  --help             this text\n",
           f);
 }
@@ -64,19 +81,67 @@ static char *replace_ext(const char *path, const char *ext)
     return xprintf("%.*s%s", (int)n, path, ext);
 }
 
+/* a path made absolute, or NULL */
+static char *abs_path(const char *p)
+{
+#ifdef _WIN32
+    return _fullpath(NULL, p, 0);
+#else
+    return realpath(p, NULL);
+#endif
+}
+
+/* the folder the V32BASIC binary is in (symbolic links resolved), or NULL */
 static char *self_dir(void)
 {
-    char buf[PATH_MAX];
+    char buf[PATH_MAX], *path = NULL, *slash;
+#if defined(_WIN32)
+    DWORD n = GetModuleFileNameA(NULL, buf, sizeof buf);
+    if (n > 0 && n < sizeof buf)
+        path = xstrdup(buf);
+#elif defined(__APPLE__)
+    uint32_t size = sizeof buf;
+    if (_NSGetExecutablePath(buf, &size) == 0)
+        path = abs_path(buf);
+#else
     ssize_t n = readlink("/proc/self/exe", buf, sizeof buf - 1);
-    char *slash;
-    if (n <= 0)
+    if (n > 0) {
+        buf[n] = 0;
+        path = xstrdup(buf);
+    }
+#endif
+    /* elsewhere (the BSDs, Haiku): argv[0], as given or found in PATH */
+    if (!path && argv0 && *argv0) {
+        if (strchr(argv0, '/'))
+            path = abs_path(argv0);
+        else {
+            const char *p = getenv("PATH");
+            while (p && *p && !path) {
+                const char *e = strchr(p, ':');
+                size_t len = e ? (size_t)(e - p) : strlen(p);
+                char *c = xprintf("%.*s/%s", (int)len, len ? p : ".", argv0);
+                struct stat st;
+                if (stat(c, &st) == 0 && S_ISREG(st.st_mode))
+                    path = abs_path(c);
+                free(c);
+                p = e ? e + 1 : NULL;
+            }
+        }
+    }
+    if (!path)
         return NULL;
-    buf[n] = 0;
-    slash = strrchr(buf, '/');
-    if (!slash)
+#ifdef _WIN32
+    for (slash = path; *slash; slash++)
+        if (*slash == '\\')
+            *slash = '/';
+#endif
+    slash = strrchr(path, '/');
+    if (!slash) {
+        free(path);
         return NULL;
+    }
     *slash = 0;
-    return xstrdup(buf);
+    return path;
 }
 
 static int is_file(const char *p)
@@ -91,22 +156,35 @@ static int is_dir(const char *p)
     return stat(p, &st) == 0 && S_ISDIR(st.st_mode);
 }
 
-/* the run-time directory: $V32BASIC_LIB, ../lib/v32basic from the binary, or the source tree's lib */
+/* the run-time directory (basrt.h, basrt.c): $V32BASIC_LIB, else the first of these, from the
+ * binary's folder, that holds basrt.h:
+ *   ../lib/V32BASIC                       the source tree (bin/V32BASIC)
+ *   include/V32BASIC                      a release zip / Windows v32tools folder (V32BASIC.exe beside include/)
+ *   ../Vircon32/v32tools/include/V32BASIC `make sysinstall` (or install with PREFIX=) under any prefix
+ *   ../share/V32BASIC/lib                 `make install` with no PREFIX (~/bin/V32BASIC)
+ * then the folder it was built for (V32BASIC_LIBDIR), then the source tree's lib */
 static char *find_runtime(void)
 {
+    static const char *const rel[] = {
+        "../lib/V32BASIC", "include/V32BASIC", "../Vircon32/v32tools/include/V32BASIC", "../share/V32BASIC/lib"
+    };
     const char *env = getenv("V32BASIC_LIB");
-    char *dir = self_dir(), *c;
+    char *dir, *c;
+    size_t i;
     if (env && *env)
         return xstrdup(env);
-    if (dir) {
-        c = xprintf("%s/../lib/v32basic", dir);
-        if (is_file(xprintf("%s/basrt.h", c)))
-            return c;
-        c = xprintf("%s/lib/v32basic", dir);
-        if (is_file(xprintf("%s/basrt.h", c)))
-            return c;
-    }
-    return xstrdup("lib/v32basic");
+    dir = self_dir();
+    if (dir)
+        for (i = 0; i < sizeof rel / sizeof rel[0]; i++) {
+            c = xprintf("%s/%s", dir, rel[i]);
+            if (is_file(xprintf("%s/basrt.h", c)))
+                return c;
+        }
+#ifdef V32BASIC_LIBDIR
+    if (is_file(V32BASIC_LIBDIR "/basrt.h"))
+        return xstrdup(V32BASIC_LIBDIR);
+#endif
+    return xstrdup("lib/V32BASIC");
 }
 
 static char *find_tool(const char *given, const char *envname, const char *name)
@@ -121,24 +199,62 @@ static char *find_tool(const char *given, const char *envname, const char *name)
         c = xprintf("%s/%s", dir, name);
         if (is_file(c))
             return c;
+#ifdef _WIN32
+        c = xprintf("%s/%s.exe", dir, name);
+        if (is_file(c))
+            return c;
+#endif
     }
     return xstrdup(name);   /* from PATH */
 }
 
 static int run(char **argv)
 {
+#ifdef _WIN32
+    /* _spawnvp joins the arguments with spaces: quote those that need it (the C run time's rules) */
+    Vec q = {0};
+    intptr_t st;
+    int i;
+    for (i = 0; argv[i]; i++) {
+        const char *a = argv[i], *p;
+        Buf b = {0};
+        int bs = 0;
+        if (*a && !strpbrk(a, " \t\"")) {
+            vec_push(&q, xstrdup(a));
+            continue;
+        }
+        buf_putc(&b, '"');
+        for (p = a; *p; p++) {
+            if (*p == '\\') { bs++; buf_putc(&b, '\\'); continue; }
+            if (*p == '"') { while (bs-- >= 0) buf_putc(&b, '\\'); }
+            bs = 0;
+            buf_putc(&b, *p);
+        }
+        while (bs-- > 0) buf_putc(&b, '\\');
+        buf_putc(&b, '"');
+        vec_push(&q, b.s);
+    }
+    vec_push(&q, NULL);
+    st = _spawnvp(_P_WAIT, argv[0], (const char *const *)q.v);
+    if (st < 0) {
+        fprintf(stderr, "V32BASIC: cannot run %s\n", argv[0]);
+        return 127;
+    }
+    return (int)st;
+#else
     pid_t pid = fork();
     int st;
     if (pid < 0)
         fatal("cannot start %s", argv[0]);
     if (pid == 0) {
         execvp(argv[0], argv);
-        fprintf(stderr, "v32basic: cannot run %s\n", argv[0]);
+        fprintf(stderr, "V32BASIC: cannot run %s\n", argv[0]);
         _exit(127);
     }
     if (waitpid(pid, &st, 0) < 0)
         return 1;
     return WIFEXITED(st) ? WEXITSTATUS(st) : 1;
+#endif
 }
 
 /* makes the folders of a file's path that are missing (obj/ in -o obj/game.vbin) */
@@ -149,7 +265,11 @@ static void make_parent(const char *path)
         if (*p == '/') {
             *p = 0;
             if (!is_dir(d))
+#ifdef _WIN32
+                _mkdir(d);
+#else
                 mkdir(d, 0777);
+#endif
             *p = '/';
         }
     free(d);
@@ -160,7 +280,7 @@ static char *real_dir(const char *path)
 {
     const char *slash = strrchr(path, '/');
     char *d = slash ? xprintf("%.*s", (int)(slash - path) + (slash == path), path) : xstrdup(".");
-    char *r = realpath(d, NULL);
+    char *r = abs_path(d);
     free(d);
     return r;
 }
@@ -203,6 +323,7 @@ int main(int argc, char **argv)
     FILE *f;
     int want_asm, want_vbin, scripts = 1;
 
+    argv0 = argv[0];
     memset(&o, 0, sizeof o);
     o.bounds_check = 1;
     o.line_markers = 1;
@@ -217,6 +338,9 @@ int main(int argc, char **argv)
             return 0;
         } else if (!strcmp(a, "--version")) {
             printf("V32BASIC %s\n", V32BASIC_VERSION);
+            return 0;
+        } else if (!strcmp(a, "--print-runtime-dir")) {
+            puts(find_runtime());
             return 0;
         } else if (!strcmp(a, "-o")) {
             if (++i >= argc)
@@ -255,7 +379,7 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "-Werror"))
             g_warn_error = 1;
         else if (a[0] == '-' && a[1]) {
-            fprintf(stderr, "v32basic: unknown option %s\n", a);
+            fprintf(stderr, "V32BASIC: unknown option %s\n", a);
             usage(stderr);
             return 2;
         } else if (in)

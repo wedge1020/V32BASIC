@@ -1,5 +1,5 @@
 ' card.bas -- SAVEDATA and LOADDATA on the memory card (run twice on the same card)
-'$SAVEID: 'v32basic card test'
+'$SAVEID: 'V32BASIC card test'
 DIM hi(1 TO 3) AS INTEGER, names$(2), grid!(1, 1)
 PRINT "card"; CARDSTATE
 IF NOT FILEEXISTS("scores") THEN

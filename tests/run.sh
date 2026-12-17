@@ -1,12 +1,15 @@
 #!/bin/sh
-# tests/run.sh -- builds each test and sample with v32basic, v32cc and v32as, runs it in
+# tests/run.sh -- builds each test and sample with V32BASIC, v32cc and v32as, runs it in
 # v32sim and compares the text screen with tests/expected/NAME.txt.
+#   sh tests/run.sh [V32BASIC]: the translator to test (default: bin/V32BASIC, the build's)
 #   V32CC, V32AS, V32SIM: the tools (default: from PATH)
 #   UPDATE=1: write the expected files instead of comparing
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 top=$(cd "$here/.." && pwd)
-v32basic="$top/bin/v32basic"
+basic=${1:-"$top/bin/V32BASIC"}
+[ -f "$basic" ] || [ ! -f "$basic.exe" ] || basic="$basic.exe"
+case "$basic" in /*) ;; */*) basic="$(pwd)/$basic" ;; esac
 V32CC=${V32CC:-v32cc}; V32AS=${V32AS:-v32as}; V32SIM=${V32SIM:-v32sim}
 export V32CC V32AS
 out="$here/out"
@@ -16,6 +19,10 @@ pass=0; fail=0
 for tool in "$V32CC" "$V32AS" "$V32SIM"; do
     command -v "$tool" >/dev/null 2>&1 || { echo "run.sh: $tool not found (set V32CC, V32AS, V32SIM)"; exit 2; }
 done
+
+unhere() {   # FILE [g]: take the tests folder out of the paths in FILE (no sed -i: BSD sed differs)
+    sed "s|$here/||${2-}" "$1" >"$1.tmp" && mv "$1.tmp" "$1"
+}
 
 check() {   # NAME: compare $out/NAME.txt with expected/NAME.txt
     name=$1
@@ -33,7 +40,7 @@ check() {   # NAME: compare $out/NAME.txt with expected/NAME.txt
 # run NAME SOURCE FRAMES [v32sim options...]
 run() {
     name=$1; src=$2; frames=$3; shift 3
-    if ! "$v32basic" "$src" -o "$out/$name.vbin" >"$out/$name.txt" 2>&1; then
+    if ! "$basic" "$src" -o "$out/$name.vbin" >"$out/$name.txt" 2>&1; then
         echo "FAIL $name (build)"; cat "$out/$name.txt"; fail=$((fail + 1)); return
     fi
     python3 -I "$here/mkcart.py" "$out/$name.vbin" "$out/$name.v32"
@@ -58,7 +65,7 @@ run subscript_2d "$here/subscript_2d.bas" 100
 run include   "$here/include.bas"        100
 
 # sprites: a texture in the cartridge; the screen, then the draws of each sprite (texture:region)
-if "$v32basic" "$here/sprites.bas" -o "$out/sprites.vbin" --rom-xml="$out/sprites.xml" --no-build-scripts >"$out/sprites.txt" 2>&1 &&
+if "$basic" "$here/sprites.bas" -o "$out/sprites.vbin" --rom-xml="$out/sprites.xml" --no-build-scripts >"$out/sprites.txt" 2>&1 &&
     python3 -I "$here/mkcart.py" "$out/sprites.vbin" "$out/sprites.v32" "$here/gfx/sheet.png"; then
     "$V32SIM" -r -q --fast --max-frames=60 --console --frame-stats="$out/sprites.csv" --frame-stats-top=64 \
         "$out/sprites.v32" >"$out/sprites.txt" 2>"$out/sprites.err"
@@ -68,7 +75,7 @@ if "$v32basic" "$here/sprites.bas" -o "$out/sprites.vbin" --rom-xml="$out/sprite
 fi
 check sprites
 
-if "$v32basic" "$top/samples/sprites.bas" -o "$out/spritesample.vbin" >"$out/spritesample.txt" 2>&1 &&
+if "$basic" "$top/samples/sprites.bas" -o "$out/spritesample.vbin" >"$out/spritesample.txt" 2>&1 &&
     python3 -I "$here/mkcart.py" "$out/spritesample.vbin" "$out/spritesample.v32" "$top/samples/gfx/sheet.png"; then
     "$V32SIM" -r -q --fast --max-frames=200 --console --input='RIGHT@20-60,DOWN@60-90' \
         "$out/spritesample.v32" >"$out/spritesample.txt" 2>&1
@@ -77,7 +84,7 @@ check spritesample
 
 # a game's frame loop: DRAWTEXT, PADPRESSED, string space in a SUB called every frame; the screen,
 # then the draws of the BIOS font's H and I (DRAWTEXT "HI" once a frame)
-if "$v32basic" "$here/frameloop.bas" -o "$out/frameloop.vbin" >"$out/frameloop.txt" 2>&1 &&
+if "$basic" "$here/frameloop.bas" -o "$out/frameloop.vbin" >"$out/frameloop.txt" 2>&1 &&
     python3 -I "$here/mkcart.py" "$out/frameloop.vbin" "$out/frameloop.v32"; then
     "$V32SIM" -r -q --fast --max-frames=3100 --console --input='A@10-30,A@40-50' --input2='START@60-61' \
         --frame-stats="$out/frameloop.csv" --frame-stats-top=64 "$out/frameloop.v32" >"$out/frameloop.txt" 2>"$out/frameloop.err"
@@ -87,7 +94,7 @@ fi
 check frameloop
 
 # Make.sh and Make.bat: written beside the program with --rom-xml, with the options passed on;
-# never over a script v32basic did not write; none with --no-build-scripts
+# never over a script V32BASIC did not write; none with --no-build-scripts
 bs="$out/buildscripts"
 rm -rf "$bs"; mkdir -p "$bs/a/gfx" "$bs/a/sfx" "$bs/b/gfx"
 cp "$here/sprites.bas" "$bs/a/game.bas"; cp "$here/gfx/sheet.png" "$bs/a/gfx/"
@@ -96,22 +103,26 @@ cp "$here/sprites.bas" "$bs/a/game.bas"; cp "$here/gfx/sheet.png" "$bs/a/gfx/"
 } >"$bs/a/game.bas"; cp "$here/sfx/beep.wav" "$bs/a/sfx/"
 cp "$here/sprites.bas" "$bs/b/game.bas"; cp "$here/gfx/sheet.png" "$bs/b/gfx/"
 {
-    ( cd "$bs/a" && "$v32basic" game.bas --no-bounds-check -o obj/game.vbin --rom-xml=obj/game.xml -g --tmp-words=4096 ) || echo "build a failed"
+    ( cd "$bs/a" && "$basic" game.bas --no-bounds-check -o obj/game.vbin --rom-xml=obj/game.xml -g --tmp-words=4096 ) || echo "build a failed"
     ls "$bs/a" | tr '\n' ' '; echo
     grep -E '^"\$V32BASIC"|^v32as|^"\$(TEXCONV|SNDCONV|PACKROM)"' "$bs/a/Make.sh"
     tr -d '\r' <"$bs/a/Make.bat" | grep -E '^"%V32BASIC%"|^"%(TEXCONV|SNDCONV|PACKROM)%"'
     [ -x "$bs/a/Make.sh" ] && echo "Make.sh is executable"
     echo 'echo my own' >"$bs/b/Make.sh"
-    ( cd "$bs/b" && "$v32basic" game.bas -o obj/game.vbin --rom-xml=obj/game.xml ) 2>&1 | sed "s|$bs/||"
+    ( cd "$bs/b" && "$basic" game.bas -o obj/game.vbin --rom-xml=obj/game.xml ) 2>&1 | sed "s|$bs/||"
     cat "$bs/b/Make.sh"
     rm -f "$bs/b/Make.sh" "$bs/b/Make.bat"
-    ( cd "$bs/b" && "$v32basic" game.bas -o obj/game.vbin --rom-xml=obj/game.xml --no-build-scripts ) || echo "build b failed"
+    ( cd "$bs/b" && "$basic" game.bas -o obj/game.vbin --rom-xml=obj/game.xml --no-build-scripts ) || echo "build b failed"
     ls "$bs/b" | tr '\n' ' '; echo
+    # a script that V32BASIC wrote while it was still spelled v32basic is its own: replaced
+    printf '#!/bin/bash\n# Generated by v32basic. Edit game.bas\necho old\n' >"$bs/b/Make.sh"
+    ( cd "$bs/b" && "$basic" game.bas -o obj/game.vbin --rom-xml=obj/game.xml ) || echo "build b2 failed"
+    head -n 2 "$bs/b/Make.sh" | cut -c1-30
 } >"$out/buildscripts.txt" 2>&1
 check buildscripts
 
 # sound: a WAV in the cartridge; the screen, then how many times a channel started playing
-if "$v32basic" "$here/sound.bas" -o "$out/sound.vbin" >"$out/sound.txt" 2>&1 &&
+if "$basic" "$here/sound.bas" -o "$out/sound.vbin" >"$out/sound.txt" 2>&1 &&
     python3 -I "$here/mkcart.py" "$out/sound.vbin" "$out/sound.v32" "$here/sfx/beep.wav"; then
     "$V32SIM" -r -q --fast --max-frames=120 --console --frame-stats="$out/sound.csv" \
         "$out/sound.v32" >"$out/sound.txt" 2>"$out/sound.err"
@@ -121,7 +132,7 @@ check sound
 
 # V32SYNTH: '$TONE writes the waveforms beside the tone file (nestri, square, pulse25 in sound
 # order); the screen, then how many notes the SPU started
-if "$v32basic" "$here/synth.bas" -o "$out/synth.vbin" >"$out/synth.txt" 2>&1 &&
+if "$basic" "$here/synth.bas" -o "$out/synth.vbin" >"$out/synth.txt" 2>&1 &&
     python3 -I "$here/mkcart.py" "$out/synth.vbin" "$out/synth.v32" "$here/tone/v32synth_nestri.wav" \
         "$here/tone/v32synth_square.wav" "$here/tone/v32synth_pulse25.wav"; then
     "$V32SIM" -r -q --fast --max-frames=300 --console --frame-stats="$out/synth.csv" \
@@ -137,14 +148,14 @@ python3 -I "$here/mkcart.py" --blank-card "$out/blank.memc"
 python3 -I -c 'import struct, sys; sig = b"".join(struct.pack("<I", ord(c)) for c in "ANOTHER GAME")
 open(sys.argv[1], "wb").write(b"V32-MEMC" + sig + bytes(4 * 262144 - len(sig)))' "$out/foreign.memc"
 cp "$out/foreign.memc" "$out/foreign.orig"
-if "$v32basic" "$here/card.bas" -o "$out/card.vbin" >"$out/card.txt" 2>&1 &&
+if "$basic" "$here/card.bas" -o "$out/card.vbin" >"$out/card.txt" 2>&1 &&
     python3 -I "$here/mkcart.py" "$out/card.vbin" "$out/card.v32"; then
     for run in 1 2; do
         "$V32SIM" -r -q --fast --max-frames=60 --console -M "$out/card.memc" "$out/card.v32"
     done >"$out/card.txt" 2>&1
 fi
 check card
-if "$v32basic" "$here/card_errors.bas" -o "$out/card_errors.vbin" >"$out/card_errors.txt" 2>&1 &&
+if "$basic" "$here/card_errors.bas" -o "$out/card_errors.vbin" >"$out/card_errors.txt" 2>&1 &&
     python3 -I "$here/mkcart.py" "$out/card_errors.vbin" "$out/card_errors.v32"; then
     for card in "" "-M $out/card.memc" "-M $out/blank.memc" "-M $out/foreign.memc"; do
         # shellcheck disable=SC2086
@@ -156,7 +167,7 @@ check card_errors
 
 # the catch sample: three coins caught, the best score saved, then loaded on the second game
 python3 -I "$here/mkcart.py" --blank-card "$out/catch.memc"
-if "$v32basic" "$top/samples/catch.bas" -o "$out/catch.vbin" >"$out/catch.txt" 2>&1 &&
+if "$basic" "$top/samples/catch.bas" -o "$out/catch.vbin" >"$out/catch.txt" 2>&1 &&
     python3 -I "$here/mkcart.py" "$out/catch.vbin" "$out/catch.v32" "$top/samples/gfx/sheet.png" \
         "$top/samples/sfx/coin.wav" "$top/samples/sfx/jump.wav"; then
     for run in 1 2; do
@@ -167,55 +178,55 @@ fi
 check catch
 
 # options that change the output: no bounds checks must give the same screen
-"$v32basic" --no-bounds-check "$here/features.bas" -o "$out/nb.vbin" && python3 -I "$here/mkcart.py" "$out/nb.vbin" "$out/nb.v32" &&
+"$basic" --no-bounds-check "$here/features.bas" -o "$out/nb.vbin" && python3 -I "$here/mkcart.py" "$out/nb.vbin" "$out/nb.v32" &&
     "$V32SIM" -r -q --fast --max-frames=300 --console "$out/nb.v32" >"$out/nobounds.txt" 2>&1
 cp "$here/expected/features.txt" "$here/expected/nobounds.txt" 2>/dev/null
 check nobounds
 
 # diagnostics
-"$v32basic" "$here/compile_errors.bas" -o "$out/compile_errors.c" >"$out/compile_errors.txt" 2>&1
+"$basic" "$here/compile_errors.bas" -o "$out/compile_errors.c" >"$out/compile_errors.txt" 2>&1
 echo "exit $?" >>"$out/compile_errors.txt"
-sed -i "s|$here/||" "$out/compile_errors.txt"
+unhere "$out/compile_errors.txt"
 check compile_errors
 
-"$v32basic" "$here/type_errors.bas" -o "$out/type_errors.c" >"$out/type_errors.txt" 2>&1
+"$basic" "$here/type_errors.bas" -o "$out/type_errors.c" >"$out/type_errors.txt" 2>&1
 echo "exit $?" >>"$out/type_errors.txt"
-sed -i "s|$here/||" "$out/type_errors.txt"
+unhere "$out/type_errors.txt"
 check type_errors
 
-"$v32basic" "$here/meta_errors.bas" -o "$out/meta_errors.c" >"$out/meta_errors.txt" 2>&1
+"$basic" "$here/meta_errors.bas" -o "$out/meta_errors.c" >"$out/meta_errors.txt" 2>&1
 echo "exit $?" >>"$out/meta_errors.txt"
-sed -i "s|$here/||" "$out/meta_errors.txt"
+unhere "$out/meta_errors.txt"
 check meta_errors
 
-"$v32basic" "$here/include_errors.bas" -o "$out/include_errors.c" >"$out/include_errors.txt" 2>&1
+"$basic" "$here/include_errors.bas" -o "$out/include_errors.c" >"$out/include_errors.txt" 2>&1
 echo "exit $?" >>"$out/include_errors.txt"
-sed -i "s|$here/||g" "$out/include_errors.txt"
+unhere "$out/include_errors.txt" g
 check include_errors
 
-"$v32basic" "$here/include_meta_errors.bas" -o "$out/include_meta_errors.c" >"$out/include_meta_errors.txt" 2>&1
+"$basic" "$here/include_meta_errors.bas" -o "$out/include_meta_errors.c" >"$out/include_meta_errors.txt" 2>&1
 echo "exit $?" >>"$out/include_meta_errors.txt"
-sed -i "s|$here/||g" "$out/include_meta_errors.txt"
+unhere "$out/include_meta_errors.txt" g
 check include_meta_errors
 
-"$v32basic" "$here/synth_errors.bas" -o "$out/synth_errors.c" >"$out/synth_errors.txt" 2>&1
+"$basic" "$here/synth_errors.bas" -o "$out/synth_errors.c" >"$out/synth_errors.txt" 2>&1
 echo "exit $?" >>"$out/synth_errors.txt"
-sed -i "s|$here/||g" "$out/synth_errors.txt"
+unhere "$out/synth_errors.txt" g
 check synth_errors
 
-"$v32basic" "$here/synth_syntax.bas" -o "$out/synth_syntax.c" >"$out/synth_syntax.txt" 2>&1
+"$basic" "$here/synth_syntax.bas" -o "$out/synth_syntax.c" >"$out/synth_syntax.txt" 2>&1
 echo "exit $?" >>"$out/synth_syntax.txt"
-sed -i "s|$here/||g" "$out/synth_syntax.txt"
+unhere "$out/synth_syntax.txt" g
 check synth_syntax
 
-"$v32basic" "$here/synth_notone.bas" -o "$out/synth_notone.c" >"$out/synth_notone.txt" 2>&1
+"$basic" "$here/synth_notone.bas" -o "$out/synth_notone.c" >"$out/synth_notone.txt" 2>&1
 echo "exit $?" >>"$out/synth_notone.txt"
-sed -i "s|$here/||g" "$out/synth_notone.txt"
+unhere "$out/synth_notone.txt" g
 check synth_notone
 
 # the C alone, then by hand through v32cc (what the docs show)
-"$v32basic" "$top/samples/classic.bas" -o "$out/classic_by_hand.c" &&
-    "$V32CC" --hosted -I "$top/lib/v32basic" "$out/classic_by_hand.c" -o "$out/classic_by_hand.asm" &&
+"$basic" "$top/samples/classic.bas" -o "$out/classic_by_hand.c" &&
+    "$V32CC" --hosted -I "$top/lib/V32BASIC" "$out/classic_by_hand.c" -o "$out/classic_by_hand.asm" &&
     "$V32AS" "$out/classic_by_hand.asm" -o "$out/classic_by_hand.vbin" &&
     python3 -I "$here/mkcart.py" "$out/classic_by_hand.vbin" "$out/classic_by_hand.v32" &&
     "$V32SIM" -r -q --fast --max-frames=200 --console "$out/classic_by_hand.v32" >"$out/classic_by_hand.txt" 2>&1

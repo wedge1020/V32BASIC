@@ -97,7 +97,7 @@ def main():
     texs = [texture(p) for p in files if not p.lower().endswith((".wav", ".vsnd"))]
     snds = [sound(p) for p in files if p.lower().endswith((".wav", ".vsnd"))]
     video, audio = b"".join(texs), b"".join(snds)
-    hdr = b"V32-CART" + struct.pack("<II", 1, 0) + b"v32basic test".ljust(64, b"\0")
+    hdr = b"V32-CART" + struct.pack("<II", 1, 0) + b"V32BASIC test".ljust(64, b"\0")
     hdr += struct.pack("<II", 1, 0)            # ROM version and revision
     hdr += struct.pack("<II", len(texs), len(snds))
     prog = 128

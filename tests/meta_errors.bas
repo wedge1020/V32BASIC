@@ -1,4 +1,4 @@
-' meta_errors.bas -- metacommands that v32basic refuses
+' meta_errors.bas -- metacommands that V32BASIC refuses
 '$TITLE 'no colon'
 '$TITLE: no quotes
 '$VERSION: '1'

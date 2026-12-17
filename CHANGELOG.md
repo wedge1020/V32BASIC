@@ -1,6 +1,35 @@
 # V32BASIC changes
 
-Newest first. The version string is `V32BASIC_VERSION` in `inc/v32basic.h` (`v32basic --version`).
+Newest first. The version string is `V32BASIC_VERSION` in `inc/V32BASIC.h` (`V32BASIC --version`).
+
+## 2026-12-17 (version `20261217-dev`; all-caps name, sysinstall, CMake, workflows)
+
+- The program is `V32BASIC` in capitals everywhere: the binary (`bin/V32BASIC`), the header
+  (`inc/V32BASIC.h`), the run-time folder (`lib/V32BASIC/`), the manual page (`V32BASIC(1)`),
+  messages, and the build scripts `--rom-xml` writes (`V32BASIC="${V32BASIC:-V32BASIC}"`).
+  There is no lowercase `v32basic` alias; `Make.sh` and `Make.bat` written by the old
+  lowercase version are still recognised as ours and rewritten.
+- Makefile: `make install` goes to your home folder (`~/bin`, `~/share/V32BASIC/lib`, `~/man`),
+  `make sysinstall` / `sysuninstall` to `/usr/local` in the v32tools layout (run time in
+  `Vircon32/v32tools/include/V32BASIC`, docs in `Vircon32/v32tools/docs/V32BASIC`), as
+  MEDIAtoVIRCON, v32cc and v32lua do. New `make dist` (a zip laid out for the v32tools folder),
+  `make mancheck`, `make check BIN=...`; `make clean` also removes `build-*`, `bin-*` and `dist`.
+- CMake build (`CMakeLists.txt`, `cmake/cmake_uninstall.cmake.in`): the version from the header,
+  install, `uninstall` target, ctest (version, a translation, the man page lint, and the full
+  suite when v32cc, v32as, v32sim and python3 are found), CPack TGZ and DEB (ZIP on Windows).
+- GitHub workflows: `ci.yml` (Linux gcc and clang with warnings as errors, CMake, the package,
+  sysinstall; the full suite with v32cc, v32as and v32sim built from their repositories; macOS;
+  Windows MSYS2; OpenBSD) and `release-builds.yml` (zips for Windows, macOS, Linux, Raspberry
+  Pi, OpenBSD and Haiku, each unpacked and tested, and a draft GitHub release with
+  `SHA256SUMS.txt` and `.github/release-notes.md`).
+- The run time is found beside the binary in each install layout (`../lib/V32BASIC`,
+  `include/V32BASIC`, `../Vircon32/v32tools/include/V32BASIC`, `../share/V32BASIC/lib`), then
+  in the folder it was installed to; `--print-runtime-dir` prints the one in use.
+- Portability: Windows (spawning v32cc and v32as, the binary's own path, no `open_memstream`),
+  macOS and the BSDs (the binary's own path). `fatal()` is marked `noreturn`, which silences a
+  false `-Wformat-overflow` warning at `-O3`.
+- `tests/run.sh BINARY` tests another build; no GNU-only `sed -i`. New `tests/mancheck.sh`
+  and `tests/package_test.sh` (an unpacked release zip).
 
 ## 2026-12-17 (version `20261217-dev`; V32SYNTH)
 
@@ -28,7 +57,7 @@ Newest first. The version string is `V32BASIC_VERSION` in `inc/v32basic.h` (`v32
   including file, 16 deep, errors name the file), and `ASC(s$, n)`.
 - `--rom-xml` also writes `Make.sh` and `Make.bat` beside the program (as v32cc's do: `obj/`,
   `bin/`, v32opt unless `NO_OPT=1`, every texture and sound converted, never over a script
-  v32basic did not write); `--no-build-scripts` turns that off.
+  V32BASIC did not write); `--no-build-scripts` turns that off.
 - `DATA`: `&H` and `&O` items, empty items read as 0 or "", and a word or quoted string `READ`
   into a number stops with `Syntax error` (QBasic's error 2) instead of reading 0.
 - Subscript checks are one unsigned comparison per dimension (an `ERASE`d array is still out
@@ -40,7 +69,7 @@ Newest first. The version string is `V32BASIC_VERSION` in `inc/v32basic.h` (`v32
 - `-o` and `--rom-xml` create missing folders (`obj/`).
 - New tests `data_read`, `subscript_low`, `subscript_erased`, `subscript_2d`.
 
-- Sound: `SOUNDFILE("file.wav")` (a sound number fixed at translation; v32basic writes v32cc's
+- Sound: `SOUNDFILE("file.wav")` (a sound number fixed at translation; V32BASIC writes v32cc's
   `#sound` lines and `--rom-xml` lists them), `PLAYSOUND snd[, channel][, volume][, speed][, loop]`
   (the first free channel by default), `STOPSOUND`, `PAUSESOUND`, `RESUMESOUND` (one channel or
   all), `SOUNDVOLUME v[, channel]`, `SOUNDSPEED s, channel` and `SOUNDSTATE(channel)`. `BEEP` makes
@@ -55,7 +84,7 @@ Newest first. The version string is `V32BASIC_VERSION` in `inc/v32basic.h` (`v32
   card, another game's card) and `catch`, and `samples/catch.bas` with `samples/sfx/`.
 
 - Cartridge textures and sprites: `TEXTURE("file.png")` (a texture number fixed at translation,
-  usable in `CONST`; v32basic writes v32cc's `#texture` lines), `SPRITEDEF n, texture, (x1, y1)-(x2, y2)
+  usable in `CONST`; V32BASIC writes v32cc's `#texture` lines), `SPRITEDEF n, texture, (x1, y1)-(x2, y2)
   [, (hotx, hoty)]`, `SPRITE n, (x, y)[, scalex][, scaley][, angle][, tint]` (mirroring with a negative
   scale), `RGB(r, g, b)` and `RGBA(r, g, b, a)`. `PSET`, `LINE`, `CIRCLE` and `COLOR`'s background take
   those colours too.
@@ -65,12 +94,12 @@ Newest first. The version string is `V32BASIC_VERSION` in `inc/v32basic.h` (`v32
   frame loop (`CLS`, draw, `VSYNC`) redraws only its own text.
 - `tests/mkcart.py` packs PNG textures (8-bit, any colour type) into the test cartridge; new tests
   `sprites` (draw counts from v32sim's frame statistics) and `meta_errors`, and `samples/sprites.bas`.
-- Named V32BASIC (the language and the manual); the command stays `v32basic`, like the other tools.
+- Named V32BASIC (the language and the manual); the command stays `V32BASIC`, like the other tools.
 - `PEEK(address)`, `POKE address, value`, `VARPTR(v)` and `SADD(s$)` (whole words: the console's
   memory is word-addressed), and `ASM "instruction", ...` for inline assembly through v32cc's `asm { }`
   blocks, with `{n%}` for numeric variables and `{&Name}` for SUB and FUNCTION labels.
-- Makefile: `make version [VERSION=YYYYMMDD-status]` reads the version from `inc/v32basic.h`
-  and stamps the man page and README; `make archive` writes `../v32basic-project-YYYYMMDD.zip`.
+- Makefile: `make version [VERSION=YYYYMMDD-status]` reads the version from `inc/V32BASIC.h`
+  and stamps the man page and README; `make archive` writes `../V32BASIC-project-YYYYMMDD.zip`.
 - Fixed a `-Wself-assign` warning in sema.c (clang).
 - `PRINT USING` with QBasic's fields (`#`, `.`, `,`, `+`, `-`, `**`, `$$`, `**$`, `^^^^`, `!`,
   `\ \`, `&`, `_`), half-away-from-zero rounding, `%` for numbers too wide, format reuse.
@@ -90,7 +119,7 @@ Newest first. The version string is `V32BASIC_VERSION` in `inc/v32basic.h` (`v32
 - Functions: `ABS INT FIX SGN SQR SIN COS TAN ATN EXP LOG RND TIMER CINT CLNG CSNG CDBL LEN ASC VAL
   INSTR LEFT$ RIGHT$ MID$ CHR$ STR$ UCASE$ LCASE$ LTRIM$ RTRIM$ SPACE$ STRING$ HEX$ OCT$ INKEY$
   CSRLIN POS`, plus `PAD(button[, port])`, `KEYDOWN(key)` and `FRAMES`.
-- Run time (`lib/v32basic/basrt.c`): strings without a collector (owned buffers plus a per-statement
+- Run time (`lib/V32BASIC/basrt.c`): strings without a collector (owned buffers plus a per-statement
   scratch area), QBasic number formatting, `INPUT` with `?Redo from start`, a v32kbd keyboard reader
   (the protocol of v32cxx's `v32::Keyboard`) with typematic arrows and gamepad 0 as arrow/Enter/Esc
   keys, the on-screen keyboard when no keyboard is plugged in, the 16 CGA colours, graphics scaled

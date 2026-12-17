@@ -1,6 +1,6 @@
 /* emit.c -- the checked tree to C99 for v32cc --hosted.
  *
- * The C calls the run time in lib/v32basic (basrt.h / basrt.c).
+ * The C calls the run time in lib/V32BASIC (basrt.h / basrt.c).
  * What it looks like:
  *   - INTEGER/LONG are int, SINGLE/DOUBLE float, STRING a bstr descriptor
  *     {len, cap, p}, a TYPE a struct, an array a bas_arr descriptor.
@@ -17,7 +17,7 @@
  *   - #line markers carry the BASIC lines into v32cc -g and v32sim. */
 #include <stdlib.h>
 #include <string.h>
-#include "v32basic.h"
+#include "V32BASIC.h"
 #include "v32synth.h"
 
 static FILE *out;
@@ -1166,7 +1166,13 @@ static void emit_proc(Proc *p)
         decls.s[0] = 0;
     indent = 1;
     /* the body first, into memory: it adds to decls */
+#ifdef _WIN32
+    out = tmpfile();            /* no open_memstream on Windows: a scratch file, read back below */
+#else
     out = open_memstream(&body_text, &body_len);
+#endif
+    if (!out)
+        fatal("cannot open a scratch stream for the C of a procedure");
     last_line = -1;
     if (p->deffn_expr) {
         line_marker(p->line);
@@ -1182,6 +1188,14 @@ static void emit_proc(Proc *p)
         if (gosub_points || p->uses_gosub)
             emit_gosub_dispatch();
     }
+#ifdef _WIN32
+    fflush(out);
+    body_len = (size_t)ftell(out);
+    body_text = xcalloc(body_len + 1, 1);
+    rewind(out);
+    if (fread(body_text, 1, body_len, out) != body_len)
+        fatal("cannot read back the C of a procedure");
+#endif
     fclose(out);
     out = real;
 

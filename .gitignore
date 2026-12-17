@@ -1,4 +1,10 @@
 build/
+build-*/
 bin/
+bin-*/
+dist/
+unpacked/
 tests/out/
 *.vbin
+*.zip
+tests/tone/v32synth_*.wav

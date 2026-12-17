@@ -15,7 +15,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
-#include "v32basic.h"
+#include "V32BASIC.h"
 
 const char *kw_names[] = {
 #define KWNAME(n) #n,

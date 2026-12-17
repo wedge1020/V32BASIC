@@ -7,7 +7,7 @@ from QBasic 1.1.
 ## Command line
 
 ```
-v32basic [options] PROGRAM.bas [-o OUT]
+V32BASIC [options] PROGRAM.bas [-o OUT]
 ```
 
 | option | meaning |
@@ -18,23 +18,27 @@ v32basic [options] PROGRAM.bas [-o OUT]
 | `-g` | `#line` markers to the `.bas` source (always on for `.c` output), and `-g` to v32cc and v32as |
 | `--no-line-markers` | no `#line` markers |
 | `--keep-c` | keep the intermediate `.c` when the output is `.asm` or `.vbin` |
-| `--cc=PATH`, `--as=PATH` | the v32cc and v32as to run (else `$V32CC`/`$V32AS`, the directory of `v32basic`, `PATH`) |
+| `--cc=PATH`, `--as=PATH` | the v32cc and v32as to run (else `$V32CC`/`$V32AS`, the directory of `V32BASIC`, `PATH`) |
 | `--cc-opt=OPT` | pass one option to v32cc (repeatable) |
-| `--rom-xml=FILE` | with `.asm` or `.vbin` output: v32cc also writes packrom's ROM definition (title, version, `TEXTURE` and `SOUNDFILE` files) to FILE (see "Textures and sprites"), and v32basic writes `Make.sh` and `Make.bat` beside the program (see "Build scripts") |
+| `--rom-xml=FILE` | with `.asm` or `.vbin` output: v32cc also writes packrom's ROM definition (title, version, `TEXTURE` and `SOUNDFILE` files) to FILE (see "Textures and sprites"), and V32BASIC writes `Make.sh` and `Make.bat` beside the program (see "Build scripts") |
 | `--no-build-scripts` | with `--rom-xml`: do not write `Make.sh` and `Make.bat` |
 | `--bounds-check` / `--no-bounds-check` | check array subscripts (default) or not |
 | `--kbd-port=N` | gamepad port of the v32kbd keyboard, 0 to 3 (default 1; 0 = no keyboard) |
 | `--tmp-words=N` | string scratch space in words (default 16384) |
 | `--gosub-depth=N` | GOSUB nesting per procedure (default 64) |
 | `-Werror` | warnings are errors |
+| `--print-runtime-dir` | print the folder of the run time that V32BASIC uses, and exit |
 
-The run time is found through `$V32BASIC_LIB`, then `../lib/v32basic` next to the binary. The C
-that V32BASIC writes includes `basrt.h` first and `basrt.c` last, so building it by hand is one
-v32cc call:
+The run time (`basrt.h`, `basrt.c`) is found through `$V32BASIC_LIB`, then from the folder of
+the binary: `../lib/V32BASIC` (the source tree), `include/V32BASIC` (the release zip),
+`../Vircon32/v32tools/include/V32BASIC` (`make sysinstall`, CMake) and `../share/V32BASIC/lib`
+(`make install` to your home folder), then the folder it was installed to.
+`V32BASIC --print-runtime-dir` prints the one it uses. The C that V32BASIC writes includes
+`basrt.h` first and `basrt.c` last, so building it by hand is one v32cc call:
 
 ```sh
-v32basic prog.bas                                   # prog.c
-v32cc --hosted -I /path/to/lib/v32basic prog.c -o prog.asm
+V32BASIC prog.bas                                   # prog.c
+v32cc --hosted -I "$(V32BASIC --print-runtime-dir)" prog.c -o prog.asm
 v32as prog.asm -o prog.vbin
 packrom ...                                         # as for any v32cc program
 ```
@@ -240,7 +244,7 @@ Building the cartridge: `--rom-xml` has v32cc write the ROM definition. It names
 `.vtex` beside the definition, which `png2vircon` makes from the PNG:
 
 ```sh
-v32basic game.bas -o game.vbin --rom-xml=game.xml
+V32BASIC game.bas -o game.vbin --rom-xml=game.xml
 png2vircon gfx/sheet.png -o sheet.vtex
 packrom game.xml -o game.v32
 ```
@@ -305,7 +309,7 @@ Building the cartridge: `--rom-xml` lists the sounds too, as `.vsnd` files besid
 which `wav2vircon` makes:
 
 ```sh
-v32basic game.bas -o game.vbin --rom-xml=game.xml
+V32BASIC game.bas -o game.vbin --rom-xml=game.xml
 png2vircon gfx/sheet.png -o sheet.vtex
 wav2vircon sfx/laser.wav -o laser.vsnd
 packrom game.xml -o game.v32
@@ -365,15 +369,15 @@ LOOP
 
 ## Build scripts
 
-With `--rom-xml`, v32basic writes `Make.sh` (and `Make.bat` for Windows) beside the program, as
+With `--rom-xml`, V32BASIC writes `Make.sh` (and `Make.bat` for Windows) beside the program, as
 v32cc does for C. Each rebuilds the whole cartridge from the `.bas`: translate and compile,
 optimize when v32opt is there (`NO_OPT=1` skips it; `V32OPT` and `V32OPT_FLAGS` choose it), assemble,
 convert every `TEXTURE` and `SOUNDFILE` file (png2vircon, wav2vircon, or MEDIAtoVIRCON for other
 formats), and pack. Intermediate files go to `obj/`, cartridges to `bin/`. A script that
-v32basic did not write is never replaced. `--no-build-scripts` writes neither.
+V32BASIC did not write is never replaced. `--no-build-scripts` writes neither.
 
 ```sh
-v32basic game.bas -o obj/game.vbin --rom-xml=obj/game.xml && ./Make.sh      # bin/game.v32
+V32BASIC game.bas -o obj/game.vbin --rom-xml=obj/game.xml && ./Make.sh      # bin/game.v32
 ```
 
 ## Keys

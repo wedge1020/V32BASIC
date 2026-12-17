@@ -1,6 +1,6 @@
-/* basrt.h -- the v32basic run-time library, declarations.
+/* basrt.h -- the V32BASIC run-time library, declarations.
  *
- * Every C file v32basic writes starts with #include "basrt.h" and ends with
+ * Every C file V32BASIC writes starts with #include "basrt.h" and ends with
  * #include "basrt.c": the program and its run time are one translation unit
  * for v32cc --hosted, so the program's sizes (BAS_TMP_WORDS, the DATA
  * table) reach the run time without a link step.

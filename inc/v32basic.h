@@ -1,6 +1,6 @@
-/* v32basic.h -- shared declarations of the v32basic compiler.
+/* V32BASIC.h -- shared declarations of the V32BASIC compiler.
  *
- * v32basic reads a QBasic-style BASIC program and writes C99 for v32cc
+ * V32BASIC reads a QBasic-style BASIC program and writes C99 for v32cc
  * (--hosted). The pipeline is lex.c (tokens) -> parse.c (a tree per
  * procedure) -> sema.c (names, types, implicit conversions) -> emit.c (C).
  * main.c is the command line and, when asked, runs v32cc and v32as. */
@@ -47,6 +47,9 @@ extern int g_errors;
 extern int g_warn_error;
 void error_at(int line, const char *fmt, ...);
 void warn_at(int line, const char *fmt, ...);
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((noreturn))
+#endif
 void fatal(const char *fmt, ...);
 
 /* ---- lex.c -------------------------------------------------------------- */

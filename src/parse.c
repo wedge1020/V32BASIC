@@ -5,7 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
-#include "v32basic.h"
+#include "V32BASIC.h"
 
 typedef struct {
     Token *t;

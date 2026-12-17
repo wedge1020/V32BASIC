@@ -1,6 +1,6 @@
-/* basrt.c -- the v32basic run-time library.
+/* basrt.c -- the V32BASIC run-time library.
  *
- * Included at the end of every program v32basic writes (see basrt.h), and
+ * Included at the end of every program V32BASIC writes (see basrt.h), and
  * compiled with it by v32cc --hosted. Text goes to the v32term 80x24
  * screen through a cursor of its own (so CSRLIN, POS and LOCATE work);
  * keys come from a v32kbd keyboard on bas_kbd_port, with gamepad 0 as a

@@ -1,23 +1,23 @@
 .TH V32BASIC 1 "December 17, 2026" "V32BASIC 20261217-dev" "V32BASIC Manual"
 .SH NAME
-v32basic \- V32BASIC, a QBasic-style BASIC for the Vircon32 console, translated to C
+V32BASIC \- a QBasic-style BASIC for the Vircon32 console, translated to C
 .SH SYNOPSIS
-.B v32basic
+.B V32BASIC
 .RI [ options ]
 .I program.bas
 .RB [ \-o
 .IR out.c | out.asm | out.vbin ]
 .SH DESCRIPTION
-.B v32basic
+.B V32BASIC
 reads a V32BASIC program (BASIC in the QBasic 1.1 style), numbered or structured, and writes C99 for
 .BR "v32cc \-\-hosted" .
-The C includes the v32basic run time
+The C includes the V32BASIC run time
 .RI ( basrt.h " and " basrt.c ),
 so it builds with one v32cc call. With an
 .I .asm
 or
 .I .vbin
-output name, v32basic runs v32cc (and v32as) itself.
+output name, V32BASIC runs v32cc (and v32as) itself.
 .PP
 The run time has no garbage collector: string variables own a buffer from
 .BR malloc ,
@@ -87,7 +87,7 @@ beside the program: they rebuild the cartridge into
 .IR obj/ ),
 run v32opt when it is there and
 .B NO_OPT
-is unset, and are never written over a script v32basic did not write.
+is unset, and are never written over a script V32BASIC did not write.
 .TP
 .B \-\-no\-build\-scripts
 With
@@ -112,27 +112,34 @@ Treat warnings as errors.
 .B \-\-version
 Print the version and exit.
 .TP
+.B \-\-print\-runtime\-dir
+Print the directory of the run time (basrt.h, basrt.c) that V32BASIC passes to v32cc, and exit.
+.TP
 .B \-\-help
 Print a summary of the options and exit.
 .SH ENVIRONMENT
 .TP
 .B V32BASIC_LIB
-Directory that holds basrt.h and basrt.c. Otherwise
-.I ../lib/v32basic
-next to the v32basic binary is used.
+Directory that holds basrt.h and basrt.c. Otherwise the first of
+.IR ../lib/V32BASIC ,
+.IR include/V32BASIC ,
+.I ../Vircon32/v32tools/include/V32BASIC
+and
+.IR ../share/V32BASIC/lib ,
+next to the V32BASIC binary, that holds basrt.h is used, then the directory it was installed to.
 .TP
 .BR V32CC ", " V32AS
 The v32cc and v32as to run when
 .BR \-\-cc " and " \-\-as
-are not given. Otherwise the directory of v32basic, then
+are not given. Otherwise the directory of V32BASIC, then
 .BR PATH ,
 is searched.
 .SH EXAMPLES
 .nf
-v32basic game.bas \-o game.vbin
-v32basic game.bas \-o game.vbin \-\-rom\-xml=game.xml
-v32basic \-\-no\-bounds\-check \-\-kbd\-port=0 demo.bas
-v32cc \-\-hosted \-I /usr/local/lib/v32basic game.c \-o game.asm
+V32BASIC game.bas \-o game.vbin
+V32BASIC game.bas \-o game.vbin \-\-rom\-xml=game.xml
+V32BASIC \-\-no\-bounds\-check \-\-kbd\-port=0 demo.bas
+v32cc \-\-hosted \-I "$(V32BASIC \-\-print\-runtime\-dir)" game.c \-o game.asm
 .fi
 .SH EXIT STATUS
 0 on success, 1 when the program has errors or a tool failed.

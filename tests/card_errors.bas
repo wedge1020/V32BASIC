@@ -1,6 +1,6 @@
 ' card_errors.bas -- one memory card error for each card state (run with no card, a blank card,
 ' this program's card and another game's card)
-'$SAVEID: 'v32basic card test'
+'$SAVEID: 'V32BASIC card test'
 s = CARDSTATE
 PRINT "card"; s; FILEEXISTS("scores")
 IF s = 0 THEN SAVEDATA "x", 1           ' no card: Device unavailable

@@ -1,7 +1,7 @@
-/* util.c -- buffers, allocation and diagnostics for v32basic. */
+/* util.c -- buffers, allocation and diagnostics for V32BASIC. */
 #include <stdlib.h>
 #include <string.h>
-#include "v32basic.h"
+#include "V32BASIC.h"
 
 const char *g_file = "<input>";
 const char *g_src_dir;
@@ -128,7 +128,7 @@ void warn_at(int line, const char *fmt, ...)
 void fatal(const char *fmt, ...)
 {
     va_list ap;
-    fprintf(stderr, "v32basic: ");
+    fprintf(stderr, "V32BASIC: ");
     va_start(ap, fmt);
     vfprintf(stderr, fmt, ap);
     va_end(ap);
