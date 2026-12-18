@@ -53,8 +53,8 @@ static void usage(FILE *f)
           "Run-time options (costs that are off unless asked for are marked):\n"
           "  --bounds-check     check array subscripts (the default)\n"
           "  --no-bounds-check  index arrays without checks: faster, unsafe\n"
-          "  --kbd-port=N       gamepad port of the v32kbd keyboard (default 1; 0: none,\n"
-          "                     INKEY$ then reads no gamepad either)\n"
+          "  --kbd-port=N       gamepad port of the v32kbd keyboard, 1 to 3, or auto (the default):\n"
+          "                     the one it is found on; 0: none, INKEY$ then reads no gamepad either\n"
           "  --tmp-words=N      words of string scratch space (default 16384)\n"
           "  --gosub-depth=N    GOSUB nesting per procedure (default 64)\n"
           "\n"
@@ -334,7 +334,7 @@ int main(int argc, char **argv)
     memset(&o, 0, sizeof o);
     o.bounds_check = 1;
     o.line_markers = 1;
-    o.kbd_port = 1;
+    o.kbd_port = -1;
     o.tmp_words = 16384;
     o.gosub_depth = 64;
 
@@ -368,7 +368,7 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--no-bounds-check"))
             o.bounds_check = 0;
         else if (!strncmp(a, "--kbd-port=", 11))
-            o.kbd_port = atoi(a + 11);
+            o.kbd_port = !strcmp(a + 11, "auto") ? -1 : a[11] >= '0' && a[11] <= '3' && !a[12] ? a[11] - '0' : 99;
         else if (!strncmp(a, "--tmp-words=", 12))
             o.tmp_words = atoi(a + 12);
         else if (!strncmp(a, "--gosub-depth=", 14))
@@ -398,8 +398,8 @@ int main(int argc, char **argv)
         usage(stderr);
         return 2;
     }
-    if (o.kbd_port < 0 || o.kbd_port > 3)
-        fatal("--kbd-port takes 0 to 3");
+    if (o.kbd_port > 3)
+        fatal("--kbd-port takes auto, or 0 to 3");
     if (o.tmp_words < 256)
         fatal("--tmp-words is at least 256");
     if (o.gosub_depth < 1)

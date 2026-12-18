@@ -3,7 +3,7 @@
  * Included at the end of every program V32BASIC writes (see basrt.h), and
  * compiled with it by v32cc --hosted. Text goes to the v32term 80x24
  * screen through a cursor of its own (so CSRLIN, POS and LOCATE work);
- * keys come from a v32kbd keyboard on bas_kbd_port, with gamepad 0 as a
+ * keys come from a v32kbd keyboard (bas_kbd_port, or any port but 0), with gamepad 0 as a
  * fallback for INKEY$ and the on-screen keyboard for INPUT. */
 
 /* ---- frames ------------------------------------------------------------------ */
@@ -1221,7 +1221,9 @@ void bas_cls(int what)
 /* A v32kbd keyboard on a gamepad port, read as v32cxx's v32::Keyboard does:
  * the 11 gamepad controls are bits; Left|Right are a strobe that alternates
  * per event, Up = pressed, Down = released, and the key code is bits 4-10. */
-static int bas_kbd_port = 1;
+static int bas_kbd_port = -1;           /* 1 to 3; 0: no keyboard; -1: the port it is found on */
+static int kb_port;                     /* the keyboard's port; 0: not found yet */
+static int kb_seen[4], kb_was[4];       /* a device was there last frame, and its controls */
 static int kb_conn, kb_side, kb_page, kb_page_frame, kb_caps, kb_frame = -1, kb_pad_frame = -1;
 static char kb_held[128];
 #define BAS_KQ 64
@@ -1329,62 +1331,84 @@ static int bas_read_pad(int port, int *bits)
     return conn;
 }
 
-/* this frame's event of the keyboard, into the queue */
+/* the keyboard's controls as they are now (raw): a new event goes into the queue */
+static void kb_decode(int raw, int frame)
+{
+    int side = raw & 3, key;
+    if (side != 0 && side != kb_side) {
+        kb_side = side;
+        key = (raw >> 4) & 127;
+        if (kb_page) {
+            if (frame - kb_page_frame <= 30) {
+                int ch = kb_page == 30 ? key + 128 : key;
+                if (ch > 0)
+                    kb_push(ch > 127 ? '?' : ch);
+                key = -1;
+            }
+            kb_page = 0;
+        }
+        if (key == 30 || key == 31) {
+            kb_page = key;
+            kb_page_frame = frame;
+        } else if (key > 0) {
+            int pressed = (raw & 4) != 0;
+            kb_held[key] = pressed;
+            if (pressed) {
+                int k;
+                if (key == 5)
+                    kb_caps = !kb_caps;
+                k = kb_translate(key);
+                if (k)
+                    kb_push(k);
+                if (key >= 1 && key <= 4) {
+                    rep_key = key;
+                    rep_frame = frame;
+                }
+            }
+        }
+    }
+    if (rep_key && kb_held[rep_key] && frame - rep_frame > 20 && ((frame - rep_frame) & 3) == 0 && kb_qn == 0)
+        kb_push(kb_translate(rep_key));
+}
+
+/* this frame's event of the keyboard, into the queue. With --kbd-port=auto (bas_kbd_port < 0) the keyboard is the
+   device on gamepad ports 1 to 3 that sends a key event: one side of the strobe, pressed or released but not both,
+   and a key code. A gamepad there is taken for one only by a diagonal pressed together with a button. */
 static void kb_probe_keys(void)
 {
-    int bits[11], raw = 0, i, side, key, was, frame = get_frame_counter();
+    int bits[11], raw, i, side, port, conn, frame = get_frame_counter();
+    int first = bas_kbd_port < 0 ? 1 : bas_kbd_port, last = bas_kbd_port < 0 ? 3 : bas_kbd_port;
     if (frame == kb_frame)
         return;
     kb_frame = frame;
-    if (bas_kbd_port > 0) {
-        was = kb_conn;
-        for (i = 0; i < 11; i++)
-            bits[i] = 0;
-        kb_conn = bas_read_pad(bas_kbd_port, bits);
-        if (kb_conn) {
-            for (i = 0; i < 11; i++)
-                raw |= bits[i] << i;
-            if (!was) {
-                kb_side = 0;
-                kb_page = 0;
-            }
-            side = raw & 3;
-            if (side != 0 && side != kb_side) {
-                kb_side = side;
-                key = (raw >> 4) & 127;
-                if (kb_page) {
-                    if (frame - kb_page_frame <= 30) {
-                        int ch = kb_page == 30 ? key + 128 : key;
-                        if (ch > 0)
-                            kb_push(ch > 127 ? '?' : ch);
-                        key = -1;
-                    }
-                    kb_page = 0;
-                }
-                if (key == 30 || key == 31) {
-                    kb_page = key;
-                    kb_page_frame = frame;
-                } else if (key > 0) {
-                    int pressed = (raw & 4) != 0;
-                    kb_held[key] = pressed;
-                    if (pressed) {
-                        int k;
-                        if (key == 5)
-                            kb_caps = !kb_caps;
-                        k = kb_translate(key);
-                        if (k)
-                            kb_push(k);
-                        if (key >= 1 && key <= 4) {
-                            rep_key = key;
-                            rep_frame = frame;
-                        }
-                    }
-                }
-            }
-            if (rep_key && kb_held[rep_key] && frame - rep_frame > 20 && ((frame - rep_frame) & 3) == 0 &&
-                kb_qn == 0)
-                kb_push(kb_translate(rep_key));
+    if (bas_kbd_port == 0)
+        return;
+    kb_conn = 0;
+    for (port = first; port <= last; port++) {
+        conn = bas_read_pad(port, bits);
+        if (!conn) {
+            kb_seen[port] = 0;
+            kb_was[port] = 0;
+            if (port == kb_port && bas_kbd_port < 0)
+                kb_port = 0;                /* unplugged: it may come back on another port */
+            continue;
         }
+        kb_conn = 1;
+        raw = 0;
+        for (i = 0; i < 11; i++)
+            raw |= bits[i] << i;
+        side = raw & 3;
+        if (port != kb_port &&
+            (bas_kbd_port > 0 || ((side == 1 || side == 2) && side != (kb_was[port] & 3) &&
+                                  ((raw & 12) == 4 || (raw & 12) == 8) && (raw >> 4) != 0))) {
+            kb_port = port;
+            kb_side = kb_page = 0;
+        } else if (port == kb_port && !kb_seen[port])
+            kb_side = kb_page = 0;          /* plugged in again */
+        kb_seen[port] = 1;
+        kb_was[port] = raw;
+        if (port == kb_port)
+            kb_decode(raw, frame);
     }
 }
 
@@ -1504,14 +1528,33 @@ int bas_padheld(int button, int port)
     return v > 0 ? v : 0;
 }
 
+/* is any button of gamepad 0 pressed? */
+static int bas_any_button(void)
+{
+    int bits[11], i;
+    if (bas_read_pad(0, bits))
+        for (i = 0; i < 11; i++)
+            if (bits[i])
+                return 1;
+    return 0;
+}
+
 /* one key for a line of input: the keyboard when it is plugged in, else the on-screen keyboard */
 static int bas_getkey_line(void)
 {
     int k;
     bas_scr_text = 1;
     kb_probe();
-    if (bas_kbd_port > 0 && kb_conn) {
+    if (bas_kbd_port != 0 && kb_conn) {
         for (;;) {
+            if (!kb_port && bas_any_button()) {
+                /* what is plugged in may be a second gamepad: the on-screen keyboard, once the button is up */
+                while (bas_any_button())
+                    bas_end_frame();
+                kb_probe();
+                kb_qn = 0;
+                break;
+            }
             k = kb_pop();
             if (k)
                 return k >= 256 ? 0 : k;

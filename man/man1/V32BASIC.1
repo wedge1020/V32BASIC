@@ -102,7 +102,9 @@ do not write Make.sh and Make.bat.
 Check array subscripts at run time (the default), or not.
 .TP
 .BI \-\-kbd\-port= n
-Gamepad port of the v32kbd keyboard, 0 to 3; 0 means no keyboard (default 1).
+Gamepad port of the v32kbd keyboard, 1 to 3, counted from 0;
+.B auto
+(the default) finds it on any of them when a key is pressed, and 0 means no keyboard.
 .TP
 .BI \-\-tmp\-words= n
 Size of the string scratch area in words (default 16384, minimum 256).

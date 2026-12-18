@@ -1,6 +1,6 @@
 ' LOGO.BAS - V32LOGO: turtle graphics for Vircon32, after LogoWriter
-' A v32kbd keyboard on gamepad port 2 (--kbd-port=1, the default) types commands; gamepad 1 picks
-' them from a menu. README.md describes the language, the keys and how to build it
+' A v32kbd keyboard on any gamepad port but the first types commands; gamepad 1 picks them from a
+' menu. README.md describes the language, the keys and how to build it
 '$TITLE: 'V32LOGO'
 '$VERSION: '1.0'
 '$SAVEID: 'V32LOGO'

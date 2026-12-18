@@ -75,6 +75,11 @@ run() {
     check "$name"
 }
 
+# the same game with the keyboard on each port it may be on: it is found
+for p in 1 2 3; do
+    cp "$here/expected/guess.txt" "$here/expected/kbdport$p.txt" 2>/dev/null
+    run kbdport$p "$top/samples/guess.bas" 1500 --v32kbd=$p --kbd-sync --kbd-input="$top/samples/guess.keys"
+done
 run classic   "$top/samples/classic.bas" 200
 run guess     "$top/samples/guess.bas"   1500 --v32kbd=1 --kbd-sync --kbd-input="$top/samples/guess.keys"
 run shapes    "$top/samples/shapes.bas"  200 --input='RIGHT@40-44,RIGHT@50-54,DOWN@70-74,B@120'

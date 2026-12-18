@@ -23,7 +23,7 @@ V32BASIC [options] PROGRAM.bas [-o OUT]
 | `--rom-xml=FILE` | with `.asm` or `.vbin` output: v32cc also writes packrom's ROM definition (title, version, `TEXTURE` and `SOUNDFILE` files) to FILE (see "Textures and sprites"), and V32BASIC writes `Make.sh` and `Make.bat` beside the program (see "Build scripts") |
 | `--no-build-scripts` | with `--rom-xml`: do not write `Make.sh` and `Make.bat` |
 | `--bounds-check` / `--no-bounds-check` | check array subscripts (default) or not |
-| `--kbd-port=N` | gamepad port of the v32kbd keyboard, 0 to 3 (default 1; 0 = no keyboard) |
+| `--kbd-port=N` | gamepad port of the v32kbd keyboard, 1 to 3 (counted from 0), or `auto`, the default: whichever of those it is found on; 0 = no keyboard |
 | `--tmp-words=N` | string scratch space in words (default 16384) |
 | `--gosub-depth=N` | GOSUB nesting per procedure (default 64) |
 | `-Werror` | warnings are errors |
@@ -424,7 +424,8 @@ V32BASIC game.bas -o obj/game.vbin --rom-xml=obj/game.xml && ./Make.sh      # bi
 
 ## Keys
 
-The keyboard is a v32kbd on gamepad port 1 (`--kbd-port`). `INKEY$` gives one character, or two
+The keyboard is a v32kbd on any gamepad port but the first: the program finds it when a key is pressed, also after it
+is moved to another port (`--kbd-port=N` fixes the port). `INKEY$` gives one character, or two
 for special keys, as QBasic does: `CHR$(0) + "H"` (up), `"P"` (down), `"K"` (left), `"M"` (right),
 `"S"` (Delete), `CHR$(0) + CHR$(59)` to `CHR$(68)` for F1 to F10; Enter is `CHR$(13)`, Esc `CHR$(27)`,
 Backspace `CHR$(8)`. Held arrows repeat. Gamepad 0 also types: the d-pad gives the arrow keys, A and

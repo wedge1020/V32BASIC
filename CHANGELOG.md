@@ -25,6 +25,11 @@ Newest first. The version string is `V32BASIC_VERSION` in `inc/V32BASIC.h` (`V32
   so keys typed while a program only does `VSYNC` are no longer lost: `INKEY$` and `INPUT` get
   them afterwards (type-ahead, as in QBasic). Gamepad presses are still turned into keys only
   when a key is asked for.
+- The v32kbd keyboard is found on any gamepad port but the first (1 to 3), by its first key event, and again
+  when it is moved: `--kbd-port=auto`, the new default. It was port 1 unless `--kbd-port` said otherwise when
+  the program was built, so a keyboard on another port did nothing. `--kbd-port=1` to `3` fix the port as
+  before. `INPUT` with a device plugged in that has sent no key yet goes to the on-screen keyboard when a
+  button of gamepad 0 is pressed (it may be a second gamepad). Tests: `kbdport1` to `kbdport3`.
 - `SELECT CASE` on an `INTEGER` expression with 4 or more `CASE` clauses that are all constants
   (literals, negatives, `CONST`s, ranges of up to 256 values; no `IS`, no value named twice) is
   now a C `switch`, which v32cc turns into a jump table, so the choice takes constant time.

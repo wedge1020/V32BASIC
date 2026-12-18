@@ -22,8 +22,8 @@ V32BASIC logo.bas -o obj/logo.vbin --rom-xml=obj/logo.xml      # writes Make.sh 
 ./Make.sh                                                      # bin/logo.v32, bin/logoOpt.v32
 ```
 
-It needs V32BASIC and v32cc 20261218-dev or later. The keyboard is a v32kbd on the **second** gamepad
-port (V32BASIC's default; `--kbd-port=N` changes it), the gamepad is the first. In v32sim:
+It needs V32BASIC and v32cc 20261218-dev or later. The gamepad is the first one; the keyboard is a
+v32kbd on any of the **other three** ports (the program finds it). In v32sim:
 `v32sim -r --v32kbd=1 bin/logo.v32`. A memory card keeps your pages.
 
 ## The screen

@@ -1,0 +1,24 @@
+Your name? Ada
+Hello, Ada! 5! is 120
+Guess (1-100)? 10
+Way off
+Guess (1-100)? 50
+Too high
+Guess (1-100)? abc
+Redo from start
+Guess (1-100)? 41
+Too low
+Guess (1-100)? 42
+Right!
+Tries: 4  best: 4
+Again (Y/N)? Y
+Guess (1-100)? x
+Redo from start
+Guess (1-100)? 42
+Right!
+Tries: 1  best: 1
+Again (Y/N)? N
+Last words: so long, and thanks
+[so long, and thanks] length 19
+Bye, Ada
+Press any key to continue
