@@ -303,6 +303,17 @@ if "$basic" "$logo/logo.bas" -o "$out/logo.vbin" >"$out/logo_language.txt" 2>&1 
 fi
 for t in language procedures errors room pages gamepad; do check "logo_$t"; done
 
+# a BIOS may leave its own variables in RAM: the same screens with RAM full of junk at the start
+# (v32sim 20261218-dev --dirty-ram; skipped with an older v32sim)
+if "$V32SIM" --help 2>/dev/null | grep -q -- --dirty-ram; then
+    for junk in 0xFFFFFFFF random; do
+        "$V32SIM" -r -q --fast --max-frames=8000 --console --dirty-ram=$junk -M "$out/logo.memc" --v32kbd=1 --kbd-sync \
+            --kbd-input="$here/logo/language.keys" "$out/logo.v32" >"$out/dirtyram.txt" 2>&1
+        cp "$here/expected/logo_language.txt" "$here/expected/dirtyram.txt" 2>/dev/null
+        check dirtyram
+    done
+fi
+
 # options that change the output: no bounds checks must give the same screen
 "$basic" --no-bounds-check "$here/features.bas" -o "$out/nb.vbin" && python3 -I "$here/mkcart.py" "$out/nb.vbin" "$out/nb.v32" &&
     "$V32SIM" -r -q --fast --max-frames=300 --console "$out/nb.v32" >"$out/nobounds.txt" 2>&1

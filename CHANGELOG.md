@@ -50,6 +50,9 @@ Newest first. The version string is `V32BASIC_VERSION` in `inc/V32BASIC.h` (`V32
 - New sample `samples/logo/`: V32LOGO, turtle graphics after LogoWriter (about 2,900 lines of
   V32BASIC), for a v32kbd keyboard or the gamepad alone. Tests: six `logo_*` sessions typed from
   `tests/logo/` (the language, procedures, errors, room, pages, and a procedure written by gamepad).
+- Fixed (in v32cc, whose start code now zeroes the globals): a program could stop at once with
+  INVALID MEMORY READ when the console's BIOS had left variables of its own in RAM, as V32LOGO did in the
+  DesktopEmulator. Rebuild cartridges made earlier. Test: `dirtyram` (V32LOGO with v32sim's `--dirty-ram`).
 - Needs v32cc `20261218-dev` (`synth_volume_music`, `synth_volume_sfx`, `v32_card_file`).
 
 ## 2026-12-17 (version `20261217-dev`; all-caps name, sysinstall, CMake, workflows)
