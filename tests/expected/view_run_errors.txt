@@ -1,0 +1,35 @@
+-- none
+case 0
+ (no error)
+Press any key to continue
+-- LEFT
+case 1
+Illegal function call
+Press any key to continue
+-- RIGHT
+case 2
+Illegal function call
+Press any key to continue
+-- UP
+case 3
+Illegal function call
+Press any key to continue
+-- DOWN
+case 4
+Illegal function call
+Press any key to continue
+-- A
+case 5
+Illegal function call
+Press any key to continue
+-- B
+case 6
+Illegal function call
+Press any key to continue
+-- X
+case 7
+
+
+
+fine (no error)
+Press any key to continue

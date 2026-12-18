@@ -571,6 +571,102 @@ static void emit_input(Stmt *s)
     }
 }
 
+/* an integer constant of the source: a literal, its negative, or a CONST that is one */
+static int const_int(Expr *e, int *v)
+{
+    if (e->kind == E_INT) {
+        *v = (int)e->ival;
+        return 1;
+    }
+    if (e->kind == E_NAME && e->sym && e->sym->kind == SY_CONST)
+        return const_int(e->sym->value, v);
+    if (e->kind == E_UN && e->op == '-' && const_int(e->a, v)) {
+        *v = -*v;
+        return 1;
+    }
+    return 0;
+}
+
+/* SELECT CASE on an integer whose CASEs are all constants (values, and ranges of up to 256) becomes a
+   C switch, which v32cc turns into a jump table. Returns 0, with nothing written, when some CASE needs the
+   chain of comparisons: a variable, an IS test, or a value two CASEs name (the first one wins). */
+static int emit_select_switch(Stmt *s, const char *sel)
+{
+    int i, j, k, lo, hi, n = 0, cap = 0;
+    int *seen = NULL;
+    if (s->a->ty.k != TY_INT || s->items.n < 4)
+        return 0;
+    for (i = 0; i < s->items.n; i++) {
+        CaseClause *c = s->items.v[i];
+        if (c->is_else && i != s->items.n - 1)
+            goto no;
+        for (j = 0; !c->is_else && j < c->tests.n; j++) {
+            CaseTest *ct = c->tests.v[j];
+            if (ct->kind == 2 || !const_int(ct->a, &lo))
+                goto no;
+            hi = lo;
+            if (ct->kind == 1 && (!const_int(ct->b, &hi) || hi < lo || (unsigned)hi - (unsigned)lo > 255))
+                goto no;
+            for (;; lo++) {
+                for (k = 0; k < n; k++)
+                    if (seen[k] == lo)
+                        goto no;
+                if (n == cap) {
+                    cap = cap ? cap * 2 : 64;
+                    seen = xrealloc(seen, cap * sizeof *seen);
+                }
+                seen[n++] = lo;
+                if (lo == hi)
+                    break;
+            }
+        }
+    }
+    ind();
+    fprintf(out, "switch (%s) {\n", sel);
+    for (i = k = 0; i < s->items.n; i++) {
+        CaseClause *c = s->items.v[i];
+        int col = 0;
+        ind();
+        if (c->is_else)
+            fputs("default:", out);
+        for (j = 0; !c->is_else && j < c->tests.n; j++) {
+            CaseTest *ct = c->tests.v[j];
+            int v, m = 1;
+            const_int(ct->a, &lo);
+            if (ct->kind == 1) {
+                const_int(ct->b, &hi);
+                m = hi - lo + 1;
+            }
+            for (v = 0; v < m; v++, k++) {
+                if (col++ == 12) {
+                    fputc('\n', out);
+                    ind();
+                    col = 1;
+                }
+                if (seen[k] == (-2147483647 - 1))
+                    fputs("case (-2147483647 - 1): ", out);
+                else
+                    fprintf(out, "case %d: ", seen[k]);
+            }
+        }
+        fputs(" {\n", out);
+        indent++;
+        emit_block(&c->body);
+        ind();
+        fputs("break;\n", out);
+        indent--;
+        ind();
+        fputs("}\n", out);
+    }
+    ind();
+    fputs("}\n", out);
+    free(seen);
+    return 1;
+no:
+    free(seen);
+    return 0;
+}
+
 static void emit_select(Stmt *s)
 {
     int i, j;
@@ -585,6 +681,8 @@ static void emit_select(Stmt *s)
         ind();
         fprintf(out, "%s = %s;\n", sel, ce(s->a));
     }
+    if (emit_select_switch(s, sel))
+        return;
     for (i = 0; i < s->items.n; i++) {
         CaseClause *c = s->items.v[i];
         Buf test = {0};
@@ -858,7 +956,11 @@ static void emit_stmt(Stmt *s)
         return;
     case S_CLS:
         ind();
-        fputs("bas_cls();\n", out);
+        fprintf(out, "bas_cls(%s);\n", s->a ? ce(s->a) : "BAS_CLS_BARE");
+        return;
+    case S_VIEWPRINT:
+        ind();
+        fprintf(out, "bas_viewprint(%d, %s, %s);\n", s->a != NULL, s->a ? ce(s->a) : "0", s->b ? ce(s->b) : "0");
         return;
     case S_LOCATE:
         ind();
@@ -1007,7 +1109,8 @@ static void emit_stmt(Stmt *s)
                     nk > 2 && s->items.v[2] ? ce(s->items.v[2]) : "0", nk > 3 && s->items.v[3] != NULL,
                     nk > 3 && s->items.v[3] ? ce(s->items.v[3]) : "15");
         } else
-            fprintf(out, "bas_synth(%d, %d, %s);\n", (int)s->ival, s->a != NULL, s->a ? ce(s->a) : "0");
+            fprintf(out, "bas_synth(%d, %d, %s, %s);\n", (int)s->ival, s->ival == 4 ? s->b != NULL : s->a != NULL,
+                    s->a ? ce(s->a) : "0", s->b ? ce(s->b) : "0");
         return;
     case S_SAVEDATA:
     case S_LOADDATA: {
@@ -1378,6 +1481,8 @@ void emit_program(Program *p, FILE *f, EmitOpts *o)
     }
     if (p->tones.n)
         fputs("#define BAS_USE_SYNTH 1\n", out);
+    if (!meta_padkeys)
+        fputs("#define BAS_PAD_KEYS 0\n", out);
     fputs("#include \"basrt.h\"\n\n", out);
     if (p->tones.n) {
         /* '$TONE: the V32SYNTH player (v32cc's <v32synth.h>) and one bank per file */

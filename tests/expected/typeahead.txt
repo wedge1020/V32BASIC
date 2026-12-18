@@ -1,0 +1,8 @@
+waited
+first two: ab
+line one? cd
+[cd]
+line two? ? ef
+[ef]
+left over: 0
+Press any key to continue

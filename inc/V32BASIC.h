@@ -11,7 +11,7 @@
 #include <stdarg.h>
 #include <stdint.h>
 
-#define V32BASIC_VERSION "20261217-dev"
+#define V32BASIC_VERSION "20261218-dev"
 
 /* ---- util.c ------------------------------------------------------------- */
 typedef struct {
@@ -69,7 +69,7 @@ enum {
     X(XOR) X(BEEP) X(VSYNC) X(WIDTH) X(KEY) X(DEFFN_UNUSED) X(POKE) X(ASM) X(SPRITE) X(SPRITEDEF) \
     X(PLAYSOUND) X(STOPSOUND) X(PAUSESOUND) X(RESUMESOUND) X(SOUNDVOLUME) X(SOUNDSPEED) \
     X(SAVEDATA) X(LOADDATA) X(KILL) X(DRAWTEXT) \
-    X(SYNTHPLAY) X(SYNTHSFX) X(SYNTHSTOP) X(SYNTHNOTE) X(SYNTHVOLUME)
+    X(SYNTHPLAY) X(SYNTHSFX) X(SYNTHSTOP) X(SYNTHNOTE) X(SYNTHVOLUME) X(VIEW)
 
 enum {
 #define KWENUM(n) KW_##n,
@@ -103,6 +103,7 @@ void lex_file(const char *src, TokList *out);
 char *read_source(const char *path, int line);    /* a file, or NULL after an error at line */
 extern char *meta_title;           /* '$TITLE: metacommand, or NULL */
 extern char *meta_version;         /* '$VERSION: */
+extern int meta_padkeys;           /* '$PADKEYS: 'OFF' gives 0: gamepad 0 does not type into INKEY$ */
 extern char *meta_saveid;          /* '$SAVEID: the memory card signature */
 extern Vec meta_tones;              /* '$TONE: tone file names (char*), relative to the program's folder */
 extern Vec meta_tone_lines;         /* their lines (intptr_t) */
@@ -169,7 +170,7 @@ enum {
     S_CLS, S_LOCATE, S_COLOR, S_DATA, S_READ, S_RESTORE, S_RANDOMIZE, S_SWAP, S_SLEEP,
     S_PSET, S_LINE, S_CIRCLE, S_BEEP, S_VSYNC, S_SCREEN, S_NOP, S_CONST, S_SHARED,
     S_POKE, S_ASM, S_MIDSET, S_SPRITEDEF, S_SPRITE, S_DRAWTEXT, S_PLAYSOUND, S_SOUNDCMD, S_SOUNDVOLUME,
-    S_SOUNDSPEED, S_SAVEDATA, S_LOADDATA, S_KILL, S_SYNTH
+    S_SOUNDSPEED, S_SAVEDATA, S_LOADDATA, S_KILL, S_SYNTH, S_VIEWPRINT
 };
 
 typedef struct Stmt Stmt;

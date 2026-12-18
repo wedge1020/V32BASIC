@@ -55,8 +55,10 @@ Errors and warnings are `FILE:LINE: error: ...`, and nothing is written when the
   are called before or after their definition. `DECLARE` lines are accepted and ignored.
 - Metacommands are comments, as in QBasic: `'$TITLE: 'Space Shooter'` and `'$VERSION: '1.2'`
   (also after `REM`) set the cartridge's title and version (`major.minor`) in the ROM definition.
-  `'$SAVEID: 'name'` names the program's memory card (see "Sound and saves"). Other `$` comments,
-  such as `'$DYNAMIC`, are ignored.
+  `'$SAVEID: 'name'` names the program's memory card (see "Sound and saves").
+  `'$PADKEYS: 'OFF'` (default `'ON'`) stops gamepad 0 typing arrows, Enter, Esc and space into
+  `INKEY$` (see "Keys"); another value is an error. Other `$` comments, such as `'$DYNAMIC`,
+  are ignored.
 - `'$INCLUDE: 'file.bi'` (also after `REM`) reads another source file in place of the comment.
   The path is relative to the file that names it; include files can include others, 16 deep,
   and a file that includes itself is an error. An include can hold anything a program can:
@@ -116,22 +118,32 @@ procedures, with labels local to each procedure.
 | | |
 |---|---|
 | assignment | `[LET] x = expr`, `SWAP a, b`, `MID$(s$, start[, n]) = t$` (overwrites characters in place; the length of `s$` stays the same) |
-| decisions | `IF ... THEN ... [ELSE ...]` on one line (`THEN 100` jumps); block `IF / ELSEIF / ELSE / END IF`; `SELECT CASE` with `CASE 1, 3 TO 5, IS > 9`, `CASE ELSE` (numbers or strings) |
+| decisions | `IF ... THEN ... [ELSE ...]` on one line (`THEN 100` jumps); block `IF / ELSEIF / ELSE / END IF`; `SELECT CASE` with `CASE 1, 3 TO 5, IS > 9`, `CASE ELSE` (numbers or strings; see the note below the table for speed) |
 | loops | `FOR ... TO ... [STEP ...] / NEXT [v[, w]]`, `WHILE / WEND`, `DO [WHILE c|UNTIL c] / LOOP [WHILE c|UNTIL c]`, `EXIT FOR`, `EXIT DO` |
 | jumps | `GOTO`, `GOSUB`, `RETURN [label]`, `ON n GOTO|GOSUB l1, l2, ...` |
 | data | `DATA` (numbers, `&H`/`&O` numbers, bare words, quoted strings, empty items), `READ`, `RESTORE [label]`: a word or quoted string `READ` into a number is `Syntax error`, as in QBasic; `RESTORE label` goes to the first item written after the label |
-| text | `PRINT` with `;`, `,` (14-column zones), `TAB(n)`, `SPC(n)`; `PRINT USING` (below); `CLS`; `LOCATE row, col`; `COLOR fg[, bg]` |
+| text | `PRINT` with `;`, `,` (14-column zones), `TAB(n)`, `SPC(n)`; `PRINT USING` (below); `CLS [0|1|2]`; `VIEW PRINT [top TO bottom]` (the text window, see "The screen"); `LOCATE row, col`; `COLOR fg[, bg]` |
 | input | `INPUT ["prompt";|,] v1, v2$ ...` (`?Redo from start` on a bad entry), `LINE INPUT ["prompt";] v$` |
 | graphics | `SCREEN n`, `PSET (x, y)[, c]`, `PRESET`, `LINE [(x1, y1)]-(x2, y2)[, c][, B|BF]`, `CIRCLE (x, y), r[, c]` |
 | sprites | `SPRITEDEF n, texture, (x1, y1)-(x2, y2)[, (hotx, hoty)]`, `SPRITE n, (x, y)[, scalex][, scaley][, angle][, tint]` (see "Textures and sprites") |
 | text in graphics | `DRAWTEXT (x, y), text$[, scale][, tint]`: text in the console's own 10x20 font at a pixel position, over what is drawn, scaled and tinted like a sprite (see "Textures and sprites") |
 | sound | `PLAYSOUND snd[, channel][, volume][, speed][, loop]`, `STOPSOUND [channel]`, `PAUSESOUND [channel]`, `RESUMESOUND [channel]`, `SOUNDVOLUME volume[, channel]`, `SOUNDSPEED speed, channel` (see "Sound and saves") |
-| synth | `SYNTHPLAY cue`, `SYNTHSFX cue`, `SYNTHSTOP [cue]`, `SYNTHNOTE voice, instrument, note[, frames][, volume]`, `SYNTHVOLUME level` (see "Music: V32SYNTH") |
+| synth | `SYNTHPLAY cue`, `SYNTHSFX cue`, `SYNTHSTOP [cue]`, `SYNTHNOTE voice, instrument, note[, frames][, volume]`, `SYNTHVOLUME level[, group]` (see "Music: V32SYNTH") |
 | saves | `SAVEDATA file$, value, ...`, `LOADDATA file$, variable, ...`, `KILL file$` (see "Sound and saves") |
 | memory | `POKE address, value` (see "Memory and assembly") |
 | assembly | `ASM "instruction" [, "instruction"...]` (see "Memory and assembly") |
 | other | `RANDOMIZE [seed]`, `SLEEP [seconds]`, `BEEP`, `END`, `STOP`, `SYSTEM`; `WIDTH` and `KEY` are accepted and ignored |
 | extension | `VSYNC`: draw the screen and wait for the next frame (1/60 s) |
+
+Speed of `SELECT CASE`: on an `INTEGER` or `LONG` expression with 4 or more `CASE` clauses (counting
+`CASE ELSE`) that all name constants (numbers, negative numbers, `CONST`s, and `a TO b` ranges
+of up to 256 values), V32BASIC writes a C `switch`, which v32cc turns into a jump table, so the
+choice takes the same time whichever `CASE` matches. A `CASE` with a variable or an expression,
+an `IS` test, a value that two `CASE`s both name (the first one wins either way), a range of more
+than 256 values, a `SINGLE` or a string selector keeps the chain of comparisons, one `CASE`
+after another. The results are the same; `EXIT FOR`, `EXIT DO`, `GOTO` and a nested `SELECT CASE`
+work inside any `CASE`. In a game loop that dispatches on many commands, order the chain's
+likeliest `CASE`s first, or make them constants.
 
 ## Functions
 
@@ -143,7 +155,7 @@ Arrays: `LBOUND(a[, dimension]) UBOUND(a[, dimension])` (the array by its bare n
 dimensions count from 1).
 Memory: `PEEK(address) VARPTR(variable) SADD(string$)`.
 Colours and textures: `RGB(r, g, b) RGBA(r, g, b, a) TEXTURE("file.png")` (see "Textures and sprites").
-Sound and saves: `SOUNDFILE("file.wav") SOUNDSTATE(channel) CARDSTATE FILEEXISTS(file$)` (see "Sound and saves").
+Sound and saves: `SOUNDFILE("file.wav") SOUNDSTATE(channel) CARDSTATE CARDFREE CARDFILE$(n) FILEEXISTS(file$)` (see "Sound and saves").
 Music: `TONE("name") SYNTHPLAYING[(cue)]` (see "Music: V32SYNTH").
 
 ## PRINT USING
@@ -193,6 +205,22 @@ a fixed 3-3-2 colour cube, not VGA's palette.
 The screen is drawn when a `PRINT` statement finishes, when `INKEY$` finds nothing waiting, and
 at `INPUT`, `SLEEP`, `VSYNC` and `END`.
 
+`VIEW PRINT top TO bottom` sets the text window: the rows (1 to 24; a bottom of 25 means 24, as
+with `LOCATE`) that `PRINT` scrolls. Rows above and below keep their text, so a status line, a
+score or a drawing can sit beside a scrolling log. `VIEW PRINT` alone makes the whole screen the
+window again. Setting a window moves the cursor to its first row. Unlike QBasic, `LOCATE` may
+still go to any row of the screen, and text printed on a row below the window does not scroll
+the screen (a newline on the last row stays on it); above the window a newline moves down into
+the window. A top below 1, a bottom above 25, or a bottom (25 counted as 24) above the top's row,
+that is `VIEW PRINT 25 TO 25` or `5 TO 3`, is `Illegal function call`. The other forms of `VIEW` (the graphics viewport,
+`VIEW (x1, y1)-(x2, y2)`) are translation errors. `VIEW` is a reserved word.
+
+`CLS` with a window set, and `CLS 2`, clear only the window's rows: the text, and graphics drawn
+on those rows (`PSET`, `LINE`, `SPRITE`, `DRAWTEXT`), while graphics elsewhere stay; the cursor
+goes to the window's first row. `CLS 0` and `CLS 1`, and `CLS` with no window, clear the whole
+screen (the cursor goes to the window's first row, row 1 with no window). Any other number is
+`Illegal function call`.
+
 ## Textures and sprites
 
 A cartridge carries up to 256 textures (PNG images up to 1024x1024). A sprite is a rectangle of
@@ -228,7 +256,8 @@ LOOP
   (`PSET`, `LINE`, `CIRCLE`, the tint, and `COLOR`'s background), 0-15 are the CGA colours, 16-255
   the colour cube, and any other value is a colour from `RGB`/`RGBA`. (A fully transparent
   `RGBA` with only red set falls in 0-255 and reads as a colour number.)
-- `CLS` clears the screen to the background colour. For a game, clear and draw the whole frame
+- `CLS` clears the screen to the background colour (or the `VIEW PRINT` window's rows, see "The
+  screen"). For a game, clear and draw the whole frame
   each time, then `VSYNC`: the text screen is then redrawn only where it holds text, so a frame
   loop with a few lines of text costs little. Text is drawn on its background colour, over
   sprites drawn before it.
@@ -287,7 +316,7 @@ Sound:
 Saves:
 
 - `SAVEDATA file$, item, ...` writes a file of numbers and strings: any expressions, and whole
-  arrays written `name()`. Saving again replaces the file. Names are 1 to 24 characters.
+  arrays written `name()`. Saving again replaces the file. Names are 1 to 23 characters.
 - `LOADDATA file$, variable, ...` reads them back, in the same order, into variables, array
   elements, fields or whole arrays (`name()`, already `DIM`med to the size that was saved). It
   checks the whole file first, so on an error no variable has changed. A file may hold more
@@ -295,6 +324,12 @@ Saves:
   is read (or the other way round) is `Type mismatch`. A `TYPE` variable is saved and loaded
   by its fields.
 - `KILL file$` removes a file. `FILEEXISTS(file$)` is -1 if the program's card holds it, else 0.
+- `CARDFILE$(n)` is the name of the card's nth file, from 1, in the card's directory order;
+  it is `""` past the last file, with no card and with another game's card, so
+  `n = 1: DO WHILE CARDFILE$(n) <> "": n = n + 1: LOOP` counts the files. `n` below 1 is
+  `Illegal function call`. `CARDFREE` is the number of words still free for `SAVEDATA`: 0 with no
+  card or another game's card. `CARDFREE` before and after a
+  `SAVEDATA` tells how much it took.
 - `CARDSTATE` is 0 with no card, 1 when the card is the program's, 2 when it is blank (it becomes
   the program's on the first `SAVEDATA`), 3 when it holds another game's data. A Vircon32 card
   belongs to one game: another game's card is only read as empty and is never written.
@@ -353,7 +388,14 @@ LOOP
   are the effect voices), an instrument from `TONE`, note a MIDI number (60 is middle C, 0
   releases the voice), held `frames` frames (0, the default: until released), volume 0 to 15
   (default 15).
-- `SYNTHVOLUME level`: the synth's master volume, 0 to 15 (15 at the start).
+- `SYNTHVOLUME level`: the synth's master volume, 0 to 15 (15 at the start). `SYNTHVOLUME level,
+  1` sets the volume of the music voices (1 to 8) and `SYNTHVOLUME level, 2` that of the effect
+  voices (9 to 12), also 0 to 15 and 15 at the start. A voice's volume is its envelope level x the
+  instrument's volume x the note's volume x the master volume x its group's volume, and a change
+  is heard at the next frame, also on notes already sounding. Level 0 is silent, not stopped:
+  `SYNTHPLAYING` stays true. Starting or stopping a song, effect or note leaves the volumes as
+  they are. The group may be an expression; a group other than 1 or 2 is `Illegal function call`
+  at run time, and an error when the program is translated if it is a number.
 - `SYNTHPLAYING(cue)` is -1 while a voice plays that cue, else 0; `SYNTHPLAYING` alone is -1
   while any music plays.
 - The synth advances one frame each time the program waits for a frame: `VSYNC`, `SLEEP`,
@@ -363,7 +405,7 @@ LOOP
   from channels 0 to 3, and `STOPSOUND`, `PAUSESOUND` and `RESUMESOUND` with no channel act on
   those four only.
 - A handle of the wrong kind (`SYNTHPLAY` of an instrument, `SYNTHNOTE` with a song), a number
-  `TONE` did not give, or a voice, note or volume out of range is `Illegal function call`.
+  `TONE` did not give, or a voice, note, volume or group out of range is `Illegal function call`.
 - The player is v32cc's `<v32synth.h>`: about 1,300 cycles a frame (of 250,000) for a 7-voice
   song with effects, 330 with nothing playing.
 
@@ -387,7 +429,15 @@ for special keys, as QBasic does: `CHR$(0) + "H"` (up), `"P"` (down), `"K"` (lef
 `"S"` (Delete), `CHR$(0) + CHR$(59)` to `CHR$(68)` for F1 to F10; Enter is `CHR$(13)`, Esc `CHR$(27)`,
 Backspace `CHR$(8)`. Held arrows repeat. Gamepad 0 also types: the d-pad gives the arrow keys, A and
 START give Enter, B gives Esc and X gives a space, so programs written for the arrow keys play
-with a gamepad.
+with a gamepad. A program that reads gamepad 0 itself (`PAD`, `PADPRESSED`) and also takes a
+v32kbd keyboard can put `'$PADKEYS: 'OFF'` at the top: gamepad 0 then types nothing into `INKEY$`,
+`INPUT` and `LINE INPUT` (the keyboard still does, and `PAD` still reads the pad).
+
+The keyboard reports one key event a frame, and V32BASIC reads it in every wait for a frame
+(`VSYNC`, `INPUT`, `INKEY$` with nothing waiting, a full drawing queue), so keys typed while the
+program is busy elsewhere are kept, up to 64, and `INKEY$` and `INPUT` get them afterwards, as
+QBasic's type-ahead does. (`SLEEP` is the exception: it ends at a key and drops what was typed
+before it.) Gamepad presses are turned into keys only when the program asks for a key.
 
 `INPUT` and `LINE INPUT` read a line from the keyboard (Backspace edits, Esc clears). Without a
 keyboard plugged in, they open the on-screen keyboard of the C library (d-pad and A to type,
@@ -462,13 +512,15 @@ that indexes arrays of records on every line, the checks can be a third of the C
   sequences after `RANDOMIZE` differ from QBasic's.
 - `TIMER` counts from the console clock at start-up plus frames since.
 - One background colour for the whole screen; 24 text rows.
+- `VIEW PRINT` is supported, with two differences: `LOCATE` may leave the window, and text on rows
+  below it does not scroll. `CLS` with a window clears the window; `CLS 2` is the same.
 - Arguments to a procedure's string parameter that are expressions are copies; if the procedure
   assigns to such a copy, the new buffer is not freed until the program ends.
 - `INKEY$` waits for the next frame when no key is waiting (see "The screen").
 - Not supported yet: `OPEN`/`CLOSE`/`PRINT #`/`INPUT #` and the other file
   statements (`SAVEDATA`/`LOADDATA` keep data on the memory card), `ON ERROR`/`RESUME`/`ERR`, `STATIC`, fixed-length strings (`STRING * n` is accepted
   as a variable-length string with a warning), string fields in `TYPE`,
-  `DEF SEG`, `INP`/`OUT` (use `ASM`), `PLAY`/`SOUND` (cartridge sounds and `PLAYSOUND` instead), `VIEW`/`WINDOW`/`PAINT`/
+  `DEF SEG`, `INP`/`OUT` (use `ASM`), `PLAY`/`SOUND` (cartridge sounds and `PLAYSOUND` instead), `VIEW` (the graphics viewport; `VIEW PRINT` is supported)/`WINDOW`/`PAINT`/
   `DRAW`/`GET`/`PUT`/`PALETTE`/`POINT` (cartridge textures and `SPRITE` take the place of
   `GET`/`PUT`), `CIRCLE` arcs and aspect, `COMMON`/`CHAIN`/`SHELL`,
   `TIME$`/`DATE$`, `INPUT$`, `ENVIRON$`, `COMMAND$`.

@@ -1324,7 +1324,7 @@ static Stmt *statement(P *p)
             }
             s->b = expr(p);
             return s;
-        case KW_SYNTHPLAY:      /* SYNTHPLAY cue / SYNTHSFX cue / SYNTHSTOP [cue] / SYNTHVOLUME level */
+        case KW_SYNTHPLAY:      /* SYNTHPLAY cue / SYNTHSFX cue / SYNTHSTOP [cue] / SYNTHVOLUME level [, group] */
         case KW_SYNTHSFX:
         case KW_SYNTHSTOP:
         case KW_SYNTHVOLUME:
@@ -1332,6 +1332,8 @@ static Stmt *statement(P *p)
             s->ival = kw == KW_SYNTHPLAY ? 0 : kw == KW_SYNTHSFX ? 1 : kw == KW_SYNTHSTOP ? 2 : 4;
             if (kw != KW_SYNTHSTOP || (!at_end(p) && !iskw(p, KW_ELSE)))
                 s->a = expr(p);
+            if (kw == KW_SYNTHVOLUME && s->a && acceptop(p, ','))
+                s->b = expr(p);     /* 1 music, 2 effects; none: the master */
             return s;
         case KW_SYNTHNOTE: {    /* SYNTHNOTE voice, instrument, note [, [frames] [, volume]] */
             int k;
@@ -1388,6 +1390,19 @@ static Stmt *statement(P *p)
                 vec_push(&s->items, xstrdup(tk(p)->text));
                 adv(p);
             } while (acceptop(p, ','));
+            return s;
+        case KW_VIEW:           /* VIEW PRINT [top TO bottom] */
+            s = new_stmt(p, S_VIEWPRINT, line);
+            if (!acceptkw(p, KW_PRINT)) {
+                error_at(line, "only VIEW PRINT [top TO bottom] (the text window) is supported");
+                sync_stmt(p);
+                return s;
+            }
+            if (!at_end(p) && !iskw(p, KW_ELSE)) {
+                s->a = expr(p);
+                expectkw(p, KW_TO);
+                s->b = expr(p);
+            }
             return s;
         case KW_VSYNC:
             return new_stmt(p, S_VSYNC, line);

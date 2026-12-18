@@ -1,0 +1,11 @@
+view_type_errors.bas:2: error: CARDFREE takes 0 arguments
+view_type_errors.bas:3: error: type mismatch: a number is wanted, not a STRING
+view_type_errors.bas:4: error: type mismatch: STRING where a INTEGER is wanted
+view_type_errors.bas:5: error: CARDFILE$ takes 1 argument
+view_type_errors.bas:6: error: CARDFILE$ takes 1 argument
+view_type_errors.bas:7: error: type mismatch: a number is wanted, not a STRING
+view_type_errors.bas:7: error: type mismatch: STRING where a INTEGER is wanted
+view_type_errors.bas:8: error: type mismatch: a number is wanted, not a STRING
+view_type_errors.bas:8: error: type mismatch: STRING where a INTEGER is wanted
+view_type_errors.bas:11: error: type mismatch: a STRING is wanted, not a INTEGER
+exit 1

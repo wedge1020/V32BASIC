@@ -1,0 +1,18 @@
+# logo.tone -- V32LOGO: the instruments of NOTE, and the sounds of the menu
+tempo 120
+instrument piano wave=triangle vol=0.8 adsr=0,24,0.35,10
+instrument flute wave=sine     vol=0.8 adsr=4,4,0.8,8
+instrument organ wave=square   vol=0.35 adsr=1,2,0.8,6
+instrument bell  wave=sine     vol=0.8 adsr=0,40,0.1,30
+instrument blip  wave=square   vol=0.25 adsr=0,3,0.4,3
+instrument low   wave=saw      vol=0.35 adsr=0,6,0.6,6
+
+sfx move
+1: @blip o6 l64 c
+end
+sfx pick
+1: @blip o6 l32 e g
+end
+sfx oops
+1: @low o2 l16 g l8 d
+end

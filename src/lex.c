@@ -35,6 +35,7 @@ static void push(TokList *l, Token t)
 char *meta_title;
 char *meta_version;
 char *meta_saveid;
+int meta_padkeys = 1;
 Vec meta_tones;                     /* '$TONE: char* file names, in order */
 Vec meta_tone_lines;                /* their lines (intptr_t) */
 
@@ -42,15 +43,15 @@ Vec meta_tone_lines;                /* their lines (intptr_t) */
    result is the file's name (the caller reads it), else NULL. */
 static char *metacommand(const char *p, int line)
 {
-    static const char *names[] = {"$TITLE", "$VERSION", "$SAVEID", "$INCLUDE", "$TONE"};
-    char *include = NULL, *tone = NULL;
-    char **dest[] = {&meta_title, &meta_version, &meta_saveid, &include, &tone};
+    static const char *names[] = {"$TITLE", "$VERSION", "$SAVEID", "$INCLUDE", "$TONE", "$PADKEYS"};
+    char *include = NULL, *tone = NULL, *padkeys = NULL;
+    char **dest[] = {&meta_title, &meta_version, &meta_saveid, &include, &tone, &padkeys};
     int i;
     while (*p == ' ' || *p == '\t')
         p++;
     if (*p != '$')
         return NULL;
-    for (i = 0; i < 5; i++) {
+    for (i = 0; i < 6; i++) {
         size_t n = strlen(names[i]);
         const char *q;
         Buf b = {0};
@@ -106,6 +107,14 @@ static char *metacommand(const char *p, int line)
                 vec_push(&meta_tones, b.s);
                 vec_push(&meta_tone_lines, (void *)(intptr_t)line);
             }
+            return NULL;
+        }
+        if (i == 5) {
+            if (strcasecmp(b.s, "ON") == 0 || strcasecmp(b.s, "OFF") == 0)
+                meta_padkeys = (b.s[1] | 32) == 'n';
+            else
+                error_at(line, "$PADKEYS wants 'ON' or 'OFF'");
+            free(b.s);
             return NULL;
         }
         free(*dest[i]);

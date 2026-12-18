@@ -1,0 +1,133 @@
+-- none
+start=5,1 end=8,1
+Press any key to continue
+row3
+row4
+a 4
+a 5
+a 6
+z
+row9
+row10
+row11
+row12
+row13
+row14
+row15
+row16
+row17
+row18
+row19
+row20
+row21
+row22
+row23
+row24
+-- DOWN
+row22=22,1 row24=24,4 row6=6,1
+Press any key to continue
+up33
+up44
+w5w5
+row6
+row7
+row8
+row9
+row10
+row11
+row12
+row13
+row14
+row15
+row16
+row17
+row18
+row19
+out20
+out21
+row22
+row23
+y24t24
+-- A
+cls2=5,1 cls=10,1
+Press any key to continue
+row3
+row4
+
+
+
+
+nine
+
+
+
+row13
+left14
+row15
+row16
+row17
+row18
+row19
+row20
+row21
+row22
+row23
+row24
+-- B
+reset=1,1
+Press any key to continue
+row4
+row5
+row6
+row7
+row8
+row9
+row10
+row11
+row12
+row13
+row15
+row16
+row17
+row18
+row19
+row20
+row21
+row22
+row23
+w2424
+t14b
+t2
+-- X
+cls0=3,1 cls1=3,3
+Press any key to continue
+p1
+-- Y
+cls2=3,5
+Press any key to continue
+none
+-- L
+one=12,3
+Press any key to continue
+row3
+row4
+row5
+row6
+row7
+row8
+row9
+row10
+row11
+s3
+row13
+row14
+row15
+row16
+row17
+row18
+row19
+row20
+row21
+row22
+row23
+row24

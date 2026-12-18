@@ -30,6 +30,11 @@
 #define BAS_GOSUB_DEPTH 64
 #endif
 
+/* '$PADKEYS: 'OFF': gamepad 0 does not type into INKEY$ */
+#ifndef BAS_PAD_KEYS
+#define BAS_PAD_KEYS 1
+#endif
+
 typedef struct {
     int len;
     int cap;
@@ -178,7 +183,9 @@ int  bas_padpressed(int button, int port);
 int  bas_padheld(int button, int port);
 int  bas_keydown(int key);
 int  bas_frames(void);
-void bas_cls(void);
+#define BAS_CLS_BARE (-2147483647 - 1)    /* CLS with no number */
+void bas_cls(int what);
+void bas_viewprint(int has, int top, int bottom);
 void bas_locate(int hr, int r, int hc, int c);
 void bas_color(int hf, int f, int hb, int b);
 void bas_sleep(float s);
@@ -204,7 +211,7 @@ int  bas_soundstate(int ch);
 
 /* the V32SYNTH player ('$TONE; BAS_USE_SYNTH): v32cc's <v32synth.h> on channels 4..15 */
 #ifdef BAS_USE_SYNTH
-void bas_synth(int what, int has, int v);
+void bas_synth(int what, int has, int v, int group);
 void bas_synthnote(int voice, int inst, int note, int frames, int hv, int vol);
 int  bas_synthplaying(int has, int cue);
 #endif
@@ -212,6 +219,8 @@ int  bas_synthplaying(int has, int cue);
 /* the memory card: files of numbers and strings (BAS_USE_CARD is defined only by programs that use it) */
 #ifdef BAS_USE_CARD
 int  bas_cardstate(void);
+int  bas_cardfree(void);
+bstr bas_cardfile(int n);
 int  bas_fileexists(bstr name);
 void bas_kill(bstr name);
 void bas_save_begin(bstr name);

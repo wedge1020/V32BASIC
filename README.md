@@ -5,7 +5,8 @@ command (in capitals, like MEDIAtoVIRCON), turns a `.bas` program into C, and v3
 (`--hosted`) and v32as take it the rest of the way. Old numbered listings (`10 PRINT`,
 `GOTO 100`, `GOSUB`, `DATA`) and structured QBasic programs (`SUB`, `FUNCTION`, `TYPE`,
 `SELECT CASE`, `DO...LOOP`) both run. Text goes to an 80x24 screen; `INPUT`, `LINE INPUT` and
-`INKEY$` read a v32kbd keyboard, with gamepad 0 and the on-screen keyboard as fallbacks.
+`INKEY$` read a v32kbd keyboard (keys typed meanwhile are kept), with gamepad 0 and the on-screen
+keyboard as fallbacks; `VIEW PRINT` sets a scrolling text window.
 `PEEK`, `POKE`, `VARPTR` and `ASM` reach the hardware directly. `TEXTURE("file.png")` puts an
 image in the cartridge, and `SPRITEDEF` and `SPRITE` draw pieces of it, scaled, mirrored, turned
 and tinted, for games that clear and draw each frame. `SOUNDFILE("file.wav")` and `PLAYSOUND`
@@ -13,7 +14,7 @@ play cartridge sounds on the console's 16 channels, `'$TONE` and `SYNTHPLAY` pla
 and effects note by note from a small `.tone` file, and `SAVEDATA` and `LOADDATA` keep numbers,
 strings and arrays on the memory card.
 
-Version: `20261217-dev` (a pilot: see "Status" below).
+Version: `20261218-dev` (a pilot: see "Status" below).
 
 ```sh
 make                                     # bin/V32BASIC
@@ -60,6 +61,9 @@ As in v32c++ and v32lua, the run time stays small and the expensive parts are sw
 - `GOSUB` nesting per procedure is `--gosub-depth` (default 64) words of stack.
 - `INKEY$` with nothing waiting ends the frame (so a polling loop runs at 60 Hz and does not
   burn the CPU budget); `VSYNC` (an extension) ends a frame explicitly.
+- `SELECT CASE` on an integer with four or more constant `CASE`s is a C `switch`, a jump table that
+  takes the same time whichever `CASE` matches; any other `SELECT CASE` is a chain of comparisons.
+- `'$PADKEYS: 'OFF'` stops gamepad 0 typing into `INKEY$`, for programs that read it with `PAD`.
 
 ## Build and install
 
@@ -109,7 +113,7 @@ runs `v32basic` to run `V32BASIC`.
 A pilot: the subset in [docs/USAGE.md](docs/USAGE.md) works end to end and is tested in
 v32sim (`make check`). Not there yet: files (`OPEN`/`PRINT #`), `ON ERROR`,
 `STATIC` variables and `SUB ... STATIC`, fixed-length strings (`STRING * n`), `DEF SEG`,
-`PLAY`/`SOUND` (cartridge sounds take their place), `VIEW`/`WINDOW`/`PAINT`/`DRAW`/`GET`/`PUT`, CIRCLE arcs. See the end of docs/USAGE.md for the differences from QBasic.
+`PLAY`/`SOUND` (cartridge sounds take their place), the graphics `VIEW` (`VIEW PRINT`, the text window, works), `WINDOW`/`PAINT`/`DRAW`/`GET`/`PUT`, CIRCLE arcs. See the end of docs/USAGE.md for the differences from QBasic.
 
 ## Layout
 
@@ -119,7 +123,8 @@ inc/V32BASIC.h  shared declarations
 lib/V32BASIC/   basrt.h basrt.c                             (the run time, compiled by v32cc)
 samples/        classic.bas (numbered listing), guess.bas (+ guess.keys), shapes.bas (graphics),
                 sprites.bas (+ gfx/sheet.png: textures, sprites and a frame loop),
-                catch.bas (+ sfx/*.wav: sounds, and the best score on the memory card)
+                catch.bas (+ sfx/*.wav: sounds, and the best score on the memory card),
+                logo/ (V32LOGO: turtle graphics after LogoWriter, for a v32kbd keyboard or the gamepad)
 tests/          run.sh, feature tests, expected screens, gfx/, sfx/,
                 mkcart.py (vbin + PNGs + WAVs -> cartridge; --blank-card for v32sim -M)
 tests/mancheck.sh, tests/package_test.sh   lint the manual page; test an unpacked release zip

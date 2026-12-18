@@ -1,0 +1,10 @@
+view_errors.bas:2: error: only VIEW PRINT [top TO bottom] (the text window) is supported
+view_errors.bas:3: error: only VIEW PRINT [top TO bottom] (the text window) is supported
+view_errors.bas:4: error: only VIEW PRINT [top TO bottom] (the text window) is supported
+view_errors.bas:5: error: expected TO but found end of line
+view_errors.bas:5: error: expected an expression but found end of line
+view_errors.bas:6: error: expected an expression but found end of line
+view_errors.bas:7: error: unexpected a number after the statement
+view_errors.bas:8: error: only VIEW PRINT [top TO bottom] (the text window) is supported
+view_errors.bas:9: error: unexpected ',' after the statement
+exit 1

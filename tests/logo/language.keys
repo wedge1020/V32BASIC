@@ -1,0 +1,11 @@
+TS
+(PR SUM 1 2 (SUM 1 2 3) 2 + 3 * 4 (2 + 3) * 4 -5 - 3 7 - -2)
+(PR 0.1 + 0.2 1 / 3 100000 * 100000 -0.5 SQRT 2 POWER 2 10)
+(PR FIRST "HELLO BF [A B [C D] 3] LAST [1 [2 3]] COUNT [A [B C] D])
+SHOW (SE [A B] "C [D [E]] 5)
+SHOW FPUT [X] LPUT 3 [1 2]
+(PR 3 = 3.0 "a = "A [A [B 2]] = [a [b 2]] 2 < 1 NOT 2 < 1)
+(PR AND TRUE FALSE OR TRUE FALSE (AND TRUE TRUE FALSE) MEMBERP 2 [1 2] MEMBERP "EL "HELLO)
+TO SQ :N
+OUTPUT :N * :N
+END

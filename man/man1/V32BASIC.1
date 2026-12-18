@@ -1,4 +1,4 @@
-.TH V32BASIC 1 "December 17, 2026" "V32BASIC 20261217-dev" "V32BASIC Manual"
+.TH V32BASIC 1 "December 18, 2026" "V32BASIC 20261218-dev" "V32BASIC Manual"
 .SH NAME
 V32BASIC \- a QBasic-style BASIC for the Vircon32 console, translated to C
 .SH SYNOPSIS
@@ -29,10 +29,14 @@ SPRITE draws them, scaled, mirrored, turned or tinted (RGB and RGBA make colours
 SOUNDFILE("file.wav") adds a cartridge sound for PLAYSOUND, STOPSOUND, PAUSESOUND,
 RESUMESOUND, SOUNDVOLUME and SOUNDSPEED on the console's 16 channels.
 \(aq$TONE: \(aqfile.tone\(aq adds a V32SYNTH tone file: TONE("name") gives its songs,
-effects and instruments to SYNTHPLAY, SYNTHSFX, SYNTHSTOP, SYNTHNOTE, SYNTHVOLUME and
+effects and instruments to SYNTHPLAY, SYNTHSFX, SYNTHSTOP, SYNTHNOTE, SYNTHVOLUME (master, music or
+effects volume) and
 SYNTHPLAYING, and the music advances at every frame the program waits for.
 SAVEDATA and LOADDATA keep numbers, strings and arrays in files on the memory card
-(KILL, FILEEXISTS and CARDSTATE too), signed with the \(aq$SAVEID: name.
+(KILL, FILEEXISTS, CARDSTATE, CARDFREE and CARDFILE$ too), signed with the \(aq$SAVEID: name.
+VIEW PRINT sets the scrolling text window (CLS 2 clears it), and \(aq$PADKEYS: \(aqOFF\(aq stops
+gamepad 0 from typing arrows, Enter, Esc and space into INKEY$.
+SELECT CASE on an integer with four or more constant CASEs is a C switch (a jump table).
 See
 .I docs/USAGE.md
 for the dialect, the console extensions and the differences from QBasic.

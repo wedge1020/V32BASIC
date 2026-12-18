@@ -1,0 +1,29 @@
+-- run 1
+card 2 free 261706
+ 0 files
+past the end: [] []
+saved; used 19 words
+alpha again; free 261691
+Press any key to continue
+-- run 2
+card 1 free 261691
+ 3 files [alpha] [beta] [a23456789012345678901x]
+past the end: [] []
+killed beta; freed 9 words
+Press any key to continue
+-- run 3
+card 1 free 261700
+ 2 files [alpha] [a23456789012345678901x]
+past the end: [] []
+Illegal function call
+Press any key to continue
+-- no card
+card 0 free 0
+ 0 files
+past the end: [] []
+Press any key to continue
+-- another game's card
+card 3 free 0
+ 0 files
+past the end: [] []
+Press any key to continue

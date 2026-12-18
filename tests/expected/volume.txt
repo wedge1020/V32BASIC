@@ -1,0 +1,9 @@
+playing-1
+Illegal function call
+Press any key to continue
+frame 1: 0.000 0.000 0.000 0.000
+frame 2: 1.000 1.000 1.000 1.000
+frame 5: 0.200 0.200 1.000 1.000
+frame 8: 0.200 0.200 0.400 0.400
+frame 11: 0.067 0.067 0.133 0.133
+frame 14: 0.000 0.000 0.400 0.400

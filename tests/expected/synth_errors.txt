@@ -4,4 +4,7 @@ synth_errors.bas:5: error: $TONE: tone/clash.tone and tone/test.tone both have a
 synth_errors.bas:6: error: TONE("nope"): no '$TONE file has a song, sound effect or instrument of that name
 synth_errors.bas:7: error: TONE takes one quoted name from a '$TONE file: TONE("theme")
 synth_errors.bas:8: error: TONE takes one quoted name from a '$TONE file: TONE("theme")
+synth_errors.bas:9: error: SYNTHVOLUME: the group is 1 (music) or 2 (effects)
+synth_errors.bas:10: error: SYNTHVOLUME: the group is 1 (music) or 2 (effects)
+synth_errors.bas:11: error: SYNTHVOLUME: the group is 1 (music) or 2 (effects)
 exit 1

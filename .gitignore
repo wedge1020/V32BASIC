@@ -8,3 +8,8 @@ tests/out/
 *.vbin
 *.zip
 tests/tone/v32synth_*.wav
+samples/logo/obj/
+samples/logo/bin/
+samples/logo/Make.sh
+samples/logo/Make.bat
+samples/logo/music/v32synth_*.wav

@@ -1,0 +1,24 @@
+> REPEAT 4 [FD 50 RT 90]
+> END
+SQ defined
+? SAVE "MINE
+MINE saved
+? NEWPAGE
+? SQ
+I don't know how to SQ
+? PAGES
+In the cartridge:  SHAPES  FLOWERS  TREE  SPIRAL  RACE  DRIVE  TUNE
+On the card:  MINE
+? LOAD "MINE
+MINE is here: F2 shows its procedures
+SQUARE 50 POLY 6 40 STAR 80
+? SQ (PR XCOR YCOR HEADING)
+130 -40 0
+? POTS
+SQUARE :SIZE   POLY :SIDES :SIZE   STAR :SIZE   STARTUP   SQ
+? ERPAGE "MINE
+MINE erased
+? ERPAGE "MINE
+There is no page MINE on the memory card
+
+?

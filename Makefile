@@ -142,7 +142,7 @@ sysuninstall:
 
 clean:
 	rm -rf $(BUILD) build-* bin bin-* dist tests/out
-	rm -f tests/tone/v32synth_*.wav
+	rm -f tests/tone/v32synth_*.wav samples/logo/music/v32synth_*.wav
 
 # make dist [DIST_OS=linux DIST_ARCH=x86_64]: a release zip, laid out for unpacking into
 # <Program Files>/Vircon32/v32tools (or /usr/local/Vircon32/v32tools), like the other v32 tools:

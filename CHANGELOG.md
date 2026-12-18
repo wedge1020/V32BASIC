@@ -2,6 +2,56 @@
 
 Newest first. The version string is `V32BASIC_VERSION` in `inc/V32BASIC.h` (`V32BASIC --version`).
 
+## 2026-12-18 (version `20261218-dev`; V32LOGO, text window)
+
+- `VIEW PRINT [top TO bottom]` sets the text window: the rows `PRINT` scrolls (1 to 24; a bottom
+  of 25 is 24). Alone, the whole screen. The cursor goes to the window's first row. Unlike
+  QBasic, `LOCATE` may still go to any row, and printing on rows below the window does not
+  scroll. A bad range is `Illegal function call`; the other forms of `VIEW` (the graphics
+  viewport) are a translation error. `VIEW` is a new reserved word, as in QBasic.
+- `CLS 2`, and `CLS` with no number while a `VIEW PRINT` window is set, clear only the window's
+  rows (graphics elsewhere stay). `CLS 0`, `CLS 1` and `CLS` with no window clear the whole
+  screen. Other numbers are `Illegal function call`.
+- `'$PADKEYS: 'OFF'` (default `'ON'`): gamepad 0 no longer types arrows, Enter, Esc and space
+  into `INKEY$`, for programs that read the gamepad with `PAD` and use a v32kbd keyboard too.
+  Another value is a translation error.
+- `CARDFILE$(n)` is the name of the memory card's nth file (from 1), `""` past the last or when
+  there is no card of this program; n below 1 is `Illegal function call`. `CARDFREE` is the number
+  of words still free for `SAVEDATA` (0 with no card or another game's). They need v32cc's
+  `v32_card_file`.
+- Memory card file names are 1 to 23 characters, as v32cc's card keeps them; a longer one is `Bad
+  file name`. A 24th character was accepted and dropped, so two names could be one file.
+- The v32kbd keyboard (one event a frame) is now read in every wait for a frame (`VSYNC`, ...),
+  so keys typed while a program only does `VSYNC` are no longer lost: `INKEY$` and `INPUT` get
+  them afterwards (type-ahead, as in QBasic). Gamepad presses are still turned into keys only
+  when a key is asked for.
+- `SELECT CASE` on an `INTEGER` expression with 4 or more `CASE` clauses that are all constants
+  (literals, negatives, `CONST`s, ranges of up to 256 values; no `IS`, no value named twice) is
+  now a C `switch`, which v32cc turns into a jump table, so the choice takes constant time.
+  Otherwise the chain of comparisons, as before; the results are the same either way.
+- `SYNTHVOLUME level, group` sets the volume of a voice group: group 1 is the music voices
+  (1 to 8), group 2 the effect voices (9 to 12); `SYNTHVOLUME level` is still the master. Levels
+  are 0 to 15 (15 at the start), out of range is `Illegal function call` as for the master. The
+  group may be an expression; a group other than 1 or 2 is `Illegal function call` at run time,
+  and an error at translation when it is a number. A voice's volume is envelope x instrument
+  volume x note volume x master x group, applied at the next frame also to notes sounding; level
+  0 is silent, not stopped. No new reserved word. Programs without a group sound the same.
+  Needs v32cc's `synth_volume_music` and `synth_volume_sfx` in `<v32synth.h>`.
+- Tests: `volume` (the SPU channel volumes of held notes on voices 1, 8, 9 and 12, from
+  `--spu-trace`, read by the new `tests/spuvol.py`), and the group's errors in `synth_errors`
+  and `synth_syntax`.
+- Tests: `view` (seven scenarios of the text screen: scrolling, `LOCATE` outside the window, `CLS 2`,
+  `CLS`, the 25 rule, reset, a one-row window), `view_run_errors`, `view_errors` and
+  `view_type_errors` (translation errors), `meta_errors` (a bad `'$PADKEYS`), `padkeys_on` and
+  `padkeys_off` (gamepad 0 and a keyboard together), `typeahead` (keys typed during `VSYNC`),
+  `card_files` (`CARDFILE$` and `CARDFREE` on a blank card, no card and another game's card),
+  `selectcase` (jump table and chain give the same results, with duplicates, `EXIT FOR`, `EXIT DO`,
+  `GOTO` and nested `SELECT`; the number of C `switch` statements written).
+- New sample `samples/logo/`: V32LOGO, turtle graphics after LogoWriter (about 2,900 lines of
+  V32BASIC), for a v32kbd keyboard or the gamepad alone. Tests: six `logo_*` sessions typed from
+  `tests/logo/` (the language, procedures, errors, room, pages, and a procedure written by gamepad).
+- Needs v32cc `20261218-dev` (`synth_volume_music`, `synth_volume_sfx`, `v32_card_file`).
+
 ## 2026-12-17 (version `20261217-dev`; all-caps name, sysinstall, CMake, workflows)
 
 - The program is `V32BASIC` in capitals everywhere: the binary (`bin/V32BASIC`), the header

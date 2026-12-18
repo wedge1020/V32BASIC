@@ -39,7 +39,7 @@ if [ -n "$missing" ]; then
     for f in "$top"/samples/*.bas "$here"/*.bas; do
         n=$(basename "$f" .bas)
         case $n in compile_errors|include_errors|include_meta_errors|meta_errors|type_errors|\
-                   synth_errors|synth_syntax|synth_notone) continue ;; esac
+                   synth_errors|synth_syntax|synth_notone|view_errors|view_type_errors) continue ;; esac
         if "$basic" "$f" -o "$out/$n.c" >"$out/$n.log" 2>&1; then pass=$((pass + 1))
         else fail=$((fail + 1)); echo "FAIL $n (translation)"; sed 's/^/    /' "$out/$n.log"; fi
     done
@@ -168,6 +168,69 @@ if "$basic" "$here/synth.bas" -o "$out/synth.vbin" >"$out/synth.txt" 2>&1 &&
 fi
 check synth
 
+# V32SYNTH music and effects volumes: SYNTHNOTE holds voices 1, 8, 9 and 12 (SPU channels 4, 11,
+# 12, 15) at volume 1; the screen, then their channel volumes whenever they change
+if "$basic" "$here/volume.bas" -o "$out/volume.vbin" >"$out/volume.txt" 2>&1 &&
+    python3 -I "$here/mkcart.py" "$out/volume.vbin" "$out/volume.v32" "$here/tone/v32synth_square.wav"; then
+    "$V32SIM" -r -q --fast --max-frames=60 --console --spu-trace="$out/volume.trace" \
+        "$out/volume.v32" >"$out/volume.txt" 2>"$out/volume.err" </dev/null
+    "$V32SIM" --trace-dump="$out/volume.trace" 2>/dev/null | python3 -I "$here/spuvol.py" 4 11 12 15 >>"$out/volume.txt"
+fi
+check volume
+
+# VIEW PRINT and CLS 2: one scenario a run (the button held at the start picks it), the text screen of each;
+# the Illegal function calls of VIEW PRINT and CLS, one a run
+if "$basic" "$here/view.bas" -o "$out/view.vbin" >"$out/view.txt" 2>&1 &&
+    python3 -I "$here/mkcart.py" "$out/view.vbin" "$out/view.v32"; then
+    for pick in none DOWN A B X Y L; do
+        echo "-- $pick"
+        if [ $pick = none ]; then in=; else in=--input=$pick@0-20; fi
+        # shellcheck disable=SC2086
+        "$V32SIM" -r -q --fast --max-frames=60 --console $in "$out/view.v32"
+    done >"$out/view.txt" 2>&1
+fi
+check view
+if "$basic" "$here/view_run_errors.bas" -o "$out/view_run_errors.vbin" >"$out/view_run_errors.txt" 2>&1 &&
+    python3 -I "$here/mkcart.py" "$out/view_run_errors.vbin" "$out/view_run_errors.v32"; then
+    for pick in none LEFT RIGHT UP DOWN A B X; do
+        echo "-- $pick"
+        if [ $pick = none ]; then in=; else in=--input=$pick@0-20; fi
+        # shellcheck disable=SC2086
+        "$V32SIM" -r -q --fast --max-frames=60 --console $in "$out/view_run_errors.v32"
+    done >"$out/view_run_errors.txt" 2>&1
+fi
+check view_run_errors
+
+# '$PADKEYS: 'OFF': the same keys from gamepad 0 (--input) and a v32kbd keyboard on port 1; the default
+# types the pad into INKEY$, OFF only the keyboard (the pad is still read with PAD)
+for name in padkeys_on padkeys_off; do
+    if "$basic" "$here/$name.bas" -o "$out/$name.vbin" >"$out/$name.txt" 2>&1 &&
+        python3 -I "$here/mkcart.py" "$out/$name.vbin" "$out/$name.v32"; then
+        "$V32SIM" -r -q --fast --max-frames=400 --console --v32kbd=1 --kbd-sync --kbd-input="$here/kbd/padkeys.keys" \
+            --input='UP@20-24,A@40-44,B@60-64,X@80-84,RIGHT@100-102' "$out/$name.v32" >"$out/$name.txt" 2>&1
+    fi
+    check "$name"
+done
+
+# type-ahead: keys that arrive while the program only waits (VSYNC) are kept for INKEY$ and INPUT; pad
+# presses made meanwhile are not turned into keys
+if "$basic" "$here/typeahead.bas" -o "$out/typeahead.vbin" >"$out/typeahead.txt" 2>&1 &&
+    python3 -I "$here/mkcart.py" "$out/typeahead.vbin" "$out/typeahead.v32"; then
+    "$V32SIM" -r -q --fast --max-frames=400 --console --v32kbd=1 --kbd-sync --kbd-input="$here/kbd/typeahead.keys" \
+        --input='A@5-10,START@20-25,UP@30-35' "$out/typeahead.v32" >"$out/typeahead.txt" 2>&1
+fi
+check typeahead
+
+# SELECT CASE: a jump table and the chain of comparisons give the same results; then how many C
+# switch statements the translator wrote (the constant ones only)
+if "$basic" "$here/selectcase.bas" -o "$out/selectcase.vbin" >"$out/selectcase.txt" 2>&1 &&
+    python3 -I "$here/mkcart.py" "$out/selectcase.vbin" "$out/selectcase.v32"; then
+    "$V32SIM" -r -q --fast --max-frames=200 --console "$out/selectcase.v32" >"$out/selectcase.txt" 2>&1
+    "$basic" "$here/selectcase.bas" -o "$out/selectcase.c" >/dev/null 2>&1
+    echo "switch statements: $(grep -c 'switch (' "$out/selectcase.c")" >>"$out/selectcase.txt"
+fi
+check selectcase
+
 # the memory card: card.bas saves on a blank card, then loads on the second run; card_errors.bas
 # meets one error with no card, this card, a blank card and another game's card
 python3 -I "$here/mkcart.py" --blank-card "$out/card.memc"
@@ -192,6 +255,25 @@ if "$basic" "$here/card_errors.bas" -o "$out/card_errors.vbin" >"$out/card_error
 fi
 check card_errors
 
+# CARDFILE$ and CARDFREE: a blank card (three files saved, one killed, then the error of CARDFILE$(0)),
+# no card and another game's card (no files, no room)
+python3 -I "$here/mkcart.py" --blank-card "$out/files.memc"
+if "$basic" "$here/card_files.bas" -o "$out/card_files.vbin" >"$out/card_files.txt" 2>&1 &&
+    python3 -I "$here/mkcart.py" "$out/card_files.vbin" "$out/card_files.v32"; then
+    {
+        for run in 1 2 3; do
+            echo "-- run $run"
+            "$V32SIM" -r -q --fast --max-frames=30 --console -M "$out/files.memc" "$out/card_files.v32"
+        done
+        echo "-- no card"
+        "$V32SIM" -r -q --fast --max-frames=30 --console "$out/card_files.v32"
+        echo "-- another game's card"
+        "$V32SIM" -r -q --fast --max-frames=30 --console -M "$out/foreign.memc" "$out/card_files.v32"
+    } >"$out/card_files.txt" 2>&1
+    cmp -s "$out/foreign.memc" "$out/foreign.orig" || echo "another game's card was written" >>"$out/card_files.txt"
+fi
+check card_files
+
 # the catch sample: three coins caught, the best score saved, then loaded on the second game
 python3 -I "$here/mkcart.py" --blank-card "$out/catch.memc"
 if "$basic" "$top/samples/catch.bas" -o "$out/catch.vbin" >"$out/catch.txt" 2>&1 &&
@@ -203,6 +285,23 @@ if "$basic" "$top/samples/catch.bas" -o "$out/catch.vbin" >"$out/catch.txt" 2>&1
     done >"$out/catch.txt" 2>&1
 fi
 check catch
+
+# V32LOGO (samples/logo), typed from tests/logo/*.keys: the language, procedures, error messages, room
+# for lists and words, pages on the memory card; then a procedure written and run with the gamepad alone
+logo="$top/samples/logo"
+if "$basic" "$logo/logo.bas" -o "$out/logo.vbin" >"$out/logo_language.txt" 2>&1 &&
+    python3 -I "$here/mkcart.py" "$out/logo.vbin" "$out/logo.v32" "$logo/gfx/shapes.png" \
+        "$logo/music/v32synth_sine.wav" "$logo/music/v32synth_triangle.wav" \
+        "$logo/music/v32synth_saw.wav" "$logo/music/v32synth_square.wav"; then
+    python3 -I "$here/mkcart.py" --blank-card "$out/logo.memc"
+    for t in language procedures errors room pages; do
+        "$V32SIM" -r -q --fast --max-frames=8000 --console -M "$out/logo.memc" --v32kbd=1 --kbd-sync \
+            --kbd-input="$here/logo/$t.keys" "$out/logo.v32" >"$out/logo_$t.txt" 2>&1
+    done
+    "$V32SIM" -r -q --fast --max-frames=900 --console --input="$(cat "$here/logo/gamepad.pad")" \
+        "$out/logo.v32" >"$out/logo_gamepad.txt" 2>&1 </dev/null
+fi
+for t in language procedures errors room pages gamepad; do check "logo_$t"; done
 
 # options that change the output: no bounds checks must give the same screen
 "$basic" --no-bounds-check "$here/features.bas" -o "$out/nb.vbin" && python3 -I "$here/mkcart.py" "$out/nb.vbin" "$out/nb.v32" &&
@@ -250,6 +349,16 @@ check synth_syntax
 echo "exit $?" >>"$out/synth_notone.txt"
 unhere "$out/synth_notone.txt" g
 check synth_notone
+
+"$basic" "$here/view_errors.bas" -o "$out/view_errors.c" >"$out/view_errors.txt" 2>&1
+echo "exit $?" >>"$out/view_errors.txt"
+unhere "$out/view_errors.txt"
+check view_errors
+
+"$basic" "$here/view_type_errors.bas" -o "$out/view_type_errors.c" >"$out/view_type_errors.txt" 2>&1
+echo "exit $?" >>"$out/view_type_errors.txt"
+unhere "$out/view_type_errors.txt"
+check view_type_errors
 
 # the C alone, then by hand through v32cc (what the docs show)
 "$basic" "$top/samples/classic.bas" -o "$out/classic_by_hand.c" &&

@@ -1,0 +1,9 @@
+key 104
+key 105
+key 0  72
+key 13
+key 27
+key 32
+key 0  77
+A held 5 frames
+Press any key to continue

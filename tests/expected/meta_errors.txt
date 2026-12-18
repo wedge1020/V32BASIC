@@ -4,4 +4,7 @@ meta_errors.bas:4: error: $VERSION wants major.minor, such as '1.0'
 meta_errors.bas:5: error: $TITLE: the value has no closing quote
 meta_errors.bas:6: error: $SAVEID: the value is empty
 meta_errors.bas:7: warning: $SAVEID: only the first 20 characters tell games apart
+meta_errors.bas:10: error: $PADKEYS wants 'ON' or 'OFF'
+meta_errors.bas:11: error: $PADKEYS: put the value in quotes: $PADKEYS: 'text'
+meta_errors.bas:12: error: $PADKEYS: the value is empty
 exit 1

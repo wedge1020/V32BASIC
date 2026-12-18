@@ -7,3 +7,6 @@ REM $TITLE: 'unclosed
 '$SAVEID: 'a name that is longer than twenty'
 '$DYNAMIC
 PRINT "never built"
+'$PADKEYS: 'MAYBE'
+'$PADKEYS: OFF
+'$PADKEYS: ''

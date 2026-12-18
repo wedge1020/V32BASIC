@@ -74,6 +74,8 @@ const Builtin builtins[] = {
     {"SOUNDSTATE", 0, TY_INT, "i",   "bas_soundstate"},
     {"FILEEXISTS", 0, TY_INT, "s",   "bas_fileexists"},
     {"CARDSTATE", 0, TY_INT,  "",    "bas_cardstate"},
+    {"CARDFREE", 0, TY_INT,   "",    "bas_cardfree"},
+    {"CARDFILE", '$', TY_STR, "i",   "bas_cardfile"},
     {"TONE",    0,   TY_INT,  "*",   ""},
     {"SYNTHPLAYING", 0, TY_INT, "I", "bas_synthplaying"},
     {NULL, 0, 0, NULL, NULL}
@@ -390,7 +392,8 @@ static void check_builtin(Expr *e, int bi)
         }
         return;
     }
-    if (strcmp(b->name, "FILEEXISTS") == 0 || strcmp(b->name, "CARDSTATE") == 0)
+    if (strcmp(b->name, "FILEEXISTS") == 0 || strcmp(b->name, "CARDSTATE") == 0 ||
+        strcmp(b->name, "CARDFREE") == 0 || strcmp(b->name, "CARDFILE") == 0)
         G->uses_card = 1;
     if ((strcmp(b->name, "TONE") == 0 || strcmp(b->name, "SYNTHPLAYING") == 0) && !G->synth_line)
         G->synth_line = e->line;
@@ -1116,6 +1119,7 @@ static void check_stmt(Stmt *s)
     case S_LOCATE:
     case S_COLOR:
     case S_CLS:
+    case S_VIEWPRINT:
     case S_RANDOMIZE:
     case S_SLEEP:
     case S_PSET:
@@ -1209,6 +1213,11 @@ static void check_stmt(Stmt *s)
             G->synth_line = s->line;
         if (s->a)
             s->a = num_arg(s->a, TY_INT);
+        if (s->b) {         /* SYNTHVOLUME level, group */
+            s->b = num_arg(s->b, TY_INT);
+            if (s->b->kind == E_INT && s->b->ival != 1 && s->b->ival != 2)
+                error_at(s->line, "SYNTHVOLUME: the group is 1 (music) or 2 (effects)");
+        }
         for (i = 0; i < s->items.n; i++)
             if (s->items.v[i])
                 s->items.v[i] = num_arg(s->items.v[i], TY_INT);

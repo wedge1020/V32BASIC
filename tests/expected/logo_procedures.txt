@@ -1,0 +1,24 @@
+? DOWN 3000
+DONE
+? TO UP :N
+> IF :N > 0 [UP :N - 1 PR :N]
+> END
+UP defined
+? UP 3
+1
+2
+3
+? TO INF
+> INF2
+> END
+INF defined
+? TO INF2
+> INF
+> FD 0
+> END
+INF2 defined
+? INF
+Too many procedures inside each other (in INF2)
+? FOR [I 1 10 4] [TYPE :I TYPE CHAR 32]
+1 5 9
+?

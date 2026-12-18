@@ -10,12 +10,15 @@
 
 /* every wait for the next frame goes through here: with a '$TONE file the synth advances one
    frame first, so music keeps time whatever the program waits in (VSYNC, SLEEP, INPUT, ...) */
+static void kb_probe_keys(void);
+
 static void bas_end_frame(void)
 {
 #ifdef BAS_USE_SYNTH
     synth_update();
 #endif
     end_frame();
+    kb_probe_keys();    /* the keyboard reports one event a frame: read it whatever the program waits in */
 }
 
 /* ---- errors ------------------------------------------------------------------ */
@@ -718,6 +721,7 @@ void bas_restore(int index)
 static int bas_row, bas_col;          /* 0-based cursor */
 static int bas_fg = 7, bas_bg = 0;
 static int bas_attr;
+static int bas_vtop = 0, bas_vbot = V32TERM_ROWS - 1;   /* VIEW PRINT's rows: the ones that scroll */
 static int bas_scr_text = 1;     /* has text been put on the terminal since the last CLS? */
 
 /* the 16 CGA colours, as Vircon32 colours (0xAABBGGRR) */
@@ -729,21 +733,21 @@ static const int bas_cga[16] = {
 static void bas_scroll(void)
 {
     int i;
-    for (i = 0; i < V32TERM_CELLS - V32TERM_COLS; i++)
+    int first = bas_vtop * V32TERM_COLS, last = bas_vbot * V32TERM_COLS;    /* the last row's first cell */
+    for (i = first; i < last; i++)
         v32term_want[i] = v32term_want[i + V32TERM_COLS];
-    for (i = V32TERM_CELLS - V32TERM_COLS; i < V32TERM_CELLS; i++)
+    for (i = last; i < last + V32TERM_COLS; i++)
         v32term_want[i] = ' ' | bas_attr;
-    v32term_dirty_all();
+    v32term_dirty_range(first, last + V32TERM_COLS - 1);
 }
 
 static void bas_newline(void)
 {
     bas_col = 0;
-    bas_row++;
-    if (bas_row >= V32TERM_ROWS) {
+    if (bas_row == bas_vbot)
         bas_scroll();
-        bas_row = V32TERM_ROWS - 1;
-    }
+    else if (bas_row < V32TERM_ROWS - 1)    /* below the text window nothing scrolls */
+        bas_row++;
 }
 
 static void bas_putc(int c)
@@ -1163,9 +1167,41 @@ void bas_color(int hf, int f, int hb, int b)
     }
 }
 
-void bas_cls(void)
+/* VIEW PRINT top TO bottom: the rows that PRINT scrolls; with nothing (!has): the whole screen again. The cursor goes to
+   the window's first row, as in QBasic; LOCATE may still go to any row of the screen. */
+void bas_viewprint(int has, int top, int bottom)
+{
+    if (!has) {
+        top = 1;
+        bottom = V32TERM_ROWS;
+    } else if (bottom == 25)
+        bottom = V32TERM_ROWS;      /* QBasic's last row, as LOCATE has it */
+    if (top < 1 || bottom < top || bottom > V32TERM_ROWS)
+        bas_error(BAS_ERR_ILLEGAL);
+    bas_vtop = top - 1;
+    bas_vbot = bottom - 1;
+    bas_row = bas_vtop;
+    bas_col = 0;
+}
+
+static void g_rect_px(int x, int y, int w, int h, int col);
+
+/* CLS 2, and CLS with no number while VIEW PRINT has a window: its rows only. CLS 0, CLS 1 (there is no
+   graphics window) and CLS with no window: the whole screen. */
+void bas_cls(int what)
 {
     int i;
+    if (what != BAS_CLS_BARE && (what < 0 || what > 2))
+        bas_error(BAS_ERR_ILLEGAL);
+    if ((what == 2 || what == BAS_CLS_BARE) && (bas_vtop > 0 || bas_vbot < V32TERM_ROWS - 1)) {
+        for (i = bas_vtop * V32TERM_COLS; i < (bas_vbot + 1) * V32TERM_COLS; i++)
+            v32term_want[i] = ' ';
+        v32term_dirty_range(bas_vtop * V32TERM_COLS, (bas_vbot + 1) * V32TERM_COLS - 1);
+        g_rect_px(0, bas_vtop * V32TERM_CELL_H, 640, (bas_vbot - bas_vtop + 1) * V32TERM_CELL_H, v32term_paper);
+        bas_row = bas_vtop;
+        bas_col = 0;
+        return;
+    }
     /* the cleared screen already shows every cell blank on the paper: mark the
      * cells drawn, so a game that clears each frame redraws only its own text;
      * a frame loop that prints nothing skips the 1920 cells */
@@ -1176,7 +1212,8 @@ void bas_cls(void)
     }
     v32term_dirty = 0;
     clear_screen(v32term_paper);
-    bas_row = bas_col = 0;
+    bas_row = bas_vtop;
+    bas_col = 0;
 }
 
 /* ---- keyboard ----------------------------------------------------------------- */
@@ -1185,7 +1222,7 @@ void bas_cls(void)
  * the 11 gamepad controls are bits; Left|Right are a strobe that alternates
  * per event, Up = pressed, Down = released, and the key code is bits 4-10. */
 static int bas_kbd_port = 1;
-static int kb_conn, kb_side, kb_page, kb_page_frame, kb_caps, kb_frame = -1;
+static int kb_conn, kb_side, kb_page, kb_page_frame, kb_caps, kb_frame = -1, kb_pad_frame = -1;
 static char kb_held[128];
 #define BAS_KQ 64
 static int kb_q[BAS_KQ];
@@ -1292,7 +1329,8 @@ static int bas_read_pad(int port, int *bits)
     return conn;
 }
 
-static void kb_probe(void)
+/* this frame's event of the keyboard, into the queue */
+static void kb_probe_keys(void)
 {
     int bits[11], raw = 0, i, side, key, was, frame = get_frame_counter();
     if (frame == kb_frame)
@@ -1348,8 +1386,17 @@ static void kb_probe(void)
                 kb_push(kb_translate(rep_key));
         }
     }
+}
+
+static void kb_probe(void)
+{
+    int i, frame = get_frame_counter();
+    kb_probe_keys();
+    if (frame == kb_pad_frame)
+        return;
+    kb_pad_frame = frame;
     /* gamepad 0: the d-pad as arrow keys, A and START as Enter, B as Escape, X as Space */
-    if (bas_kbd_port != 0) {
+    if (BAS_PAD_KEYS && bas_kbd_port != 0) {
         static const int map[11] = {256 + 'K', 256 + 'M', 256 + 'H', 256 + 'P', 13, 13, 27, ' ', 0, 0, 0};
         int now[11];
         for (i = 0; i < 11; i++)
@@ -1774,8 +1821,9 @@ static const int *bas_tone(int h, int kind)
     return bas_tone_table[h - 1];
 }
 
-/* SYNTHPLAY (0), SYNTHSFX (1), SYNTHSTOP [cue] (2), SYNTHVOLUME level (4) */
-void bas_synth(int what, int has, int v)
+/* SYNTHPLAY (0), SYNTHSFX (1), SYNTHSTOP [cue] (2), SYNTHVOLUME level [, group] (4: has
+   says there is a group, 1 music, 2 effects; none: the master) */
+void bas_synth(int what, int has, int v, int group)
 {
     switch (what) {
     case 0: synth_play(bas_tone(v, 's')); break;
@@ -1789,7 +1837,14 @@ void bas_synth(int what, int has, int v)
     default:
         if (v < 0 || v > 15)
             bas_error(BAS_ERR_ILLEGAL);
-        synth_volume(v);
+        if (!has)
+            synth_volume(v);
+        else if (group == 1)
+            synth_volume_music(v);
+        else if (group == 2)
+            synth_volume_sfx(v);
+        else
+            bas_error(BAS_ERR_ILLEGAL);
     }
 }
 
@@ -1868,6 +1923,20 @@ static void g_room(void)
         v32term_flush();
         bas_end_frame();
     }
+}
+
+/* a filled rectangle in screen pixels, whatever SCREEN says */
+static void g_rect_px(int x, int y, int w, int h, int col)
+{
+    if (bas_gpu_room() < w * h + 100)
+        bas_end_frame();
+    select_texture(-1);
+    select_region(BAS_REG_PIX);
+    set_multiply_color(col);
+    set_drawing_scale(w, h);
+    draw_region_zoomed_at(x, y);
+    set_drawing_scale(1, 1);
+    set_multiply_color(0xFFFFFFFF);
 }
 
 static void g_rect(float x1, float y1, float x2, float y2, int col)
@@ -2140,7 +2209,7 @@ static void bas_msg_end(const char *msg)
 
 /* ---- the memory card --------------------------------------------------------------
  * SAVEDATA and LOADDATA keep files on the card with v32cc's <v32card.h>: up to 16 files, each named with up to
- * 24 characters, on a card signed with BAS_SAVEID (the program's '$SAVEID, else its title or name).  A file
+ * 23 characters, on a card signed with BAS_SAVEID (the program's '$SAVEID, else its title or name).  A file
  * holds a magic word, then one tagged item after another: a tag (1 INTEGER, 2 SINGLE, 3 STRING, plus 256 for
  * a whole array, followed by its element count), then the values; a string is its length and one character a
  * word.  LOADDATA checks the whole file against its variables before it changes any of them. */
@@ -2170,11 +2239,31 @@ int bas_cardstate(void)
     return v32_card_state();
 }
 
-/* a file name as a C string: 1 to 24 characters */
+/* CARDFREE: words still free for SAVEDATA: 0 with no card or another game's */
+int bas_cardfree(void)
+{
+    int state = bas_cardstate();
+    return state == V32CARD_READY || state == V32CARD_BLANK ? v32_card_free_words() : 0;
+}
+
+/* CARDFILE$(n): the name of the card's nth file (from 1), "" past the last */
+bstr bas_cardfile(int n)
+{
+    char *p;
+    if (n < 1)
+        bas_error(BAS_ERR_ILLEGAL);
+    bas_cardstate();
+    p = bas_talloc(V32CARD_NAME_LEN);
+    if (v32_card_file(n - 1, p) < 0)
+        return BAS_LIT(0, "");
+    return bas_mk(p, (int)strlen(p));
+}
+
+/* a file name as a C string: 1 to 23 characters */
 static const char *bas_cname(bstr name)
 {
     int i;
-    if (name.len < 1 || name.len > V32CARD_NAME_LEN)
+    if (name.len < 1 || name.len >= V32CARD_NAME_LEN)  /* the card keeps 23 and an end */
         bas_error(BAS_ERR_FILENAME);
     for (i = 0; i < name.len; i++) {
         if (name.p[i] == 0)

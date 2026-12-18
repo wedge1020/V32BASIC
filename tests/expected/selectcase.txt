@@ -1,0 +1,12 @@
+jump = chain, differences: 0  checksum 2613
+-1  6 -1  5 -1  7  7  7  9  1  2  2  3  4  4  4 -1
+-1 -1  8  8  8  8  8  8 -1 -1 -1 -1  8 -1 -1  8 -1
+ 0  1  1  2  3  3  3  0
+256 values and 257 values, differences (256 only): 1  1  1  0  2  3  0
+ 0  3  0  5
+ 3  0  4  0  2  0
+z.t.t.four.five.six.seven.. 9
+abc 4
+ 63 mid
+Press any key to continue
+switch statements: 6
