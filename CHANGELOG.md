@@ -8,6 +8,13 @@ Newest first. The version string is `V32BASIC_VERSION` in `inc/V32BASIC.h` (`V32
 - V32SYNTH, eight soft waves: `wave=epiano`, `organ`, `strings`, `reed`, `flute`, `brass`, `marimba` and `choir`, mellower than `saw` and the pulses. They follow the old waves in the list, so every existing `.tone` file gives the same data. The same `v32synth.c` and `v32synth.h` as in v32lua 20261219-dev.
 - `Tone.wave_sound` (`inc/V32BASIC.h`) had room for 9 waves; it has 32 now, and a compile-time check in
   `src/sema.c` fails the build should the core ever have more.
+- Docs, Spanish and French: README.es.md, README.fr.md, docs/USAGE.es.md, docs/USAGE.fr.md and
+  `V32BASIC(1)` in man/es/man1 and man/fr/man1. `make install DEST_LANG=es|fr` installs them under
+  the English names; CMake installs them beside the English ones; `make dist` packs all three
+  languages. `make version` stamps the translated man pages (their dates in the language's form)
+  and README Version lines. `tests/checki18n.py` (`make i18ncheck`, also run by `make test` and
+  `make check`, and a ctest) checks that the translations keep the English pages' language line,
+  headings, code blocks and links; `make mancheck` lints the translated pages too.
 
 ## 2026-12-18 (version `20261218-dev`; V32LOGO, text window)
 

@@ -1,5 +1,7 @@
 # V32BASIC
 
+**English** | [Español](README.es.md) | [Français](README.fr.md) <!-- langlinks -->
+
 V32BASIC is a QBasic-style BASIC for the Vircon32 console. Its translator, the `V32BASIC`
 command (in capitals, like MEDIAtoVIRCON), turns a `.bas` program into C, and v32cc
 (`--hosted`) and v32as take it the rest of the way. Old numbered listings (`10 PRINT`,
@@ -84,7 +86,15 @@ make dist                 # V32BASIC-VERSION-OS-ARCH.zip, laid out for the v32to
 `/usr/local/Vircon32/v32tools/include/V32BASIC`, the docs in
 `/usr/local/Vircon32/v32tools/docs/V32BASIC` and the manual page in `/usr/local/share/man`
 (`SYSPREFIX=` names another prefix; `DESTDIR=` stages it). `make install PREFIX=/opt/v32` uses
-the same layout under another prefix.
+the same layout under another prefix. `DEST_LANG=es` or `DEST_LANG=fr` (default `en`) installs the
+documents and the manual page in Spanish or French, under the usual names:
+`sudo make sysinstall DEST_LANG=es`. CMake installs the translated pages beside the English ones
+(`man/es/man1`, `man/fr/man1`, `README.es.md` ...).
+
+This README, [docs/USAGE.md](docs/USAGE.md) and the manual page are also in Spanish and French
+(`README.es.md`, `README.fr.md`, `docs/USAGE.es.md`, `docs/USAGE.fr.md`, `man/es/man1`,
+`man/fr/man1`); `make test` checks that the translations keep the English pages' headings and code
+blocks. CHANGELOG.md and samples/logo/README.md are English only.
 
 V32BASIC is listed in [v32tools](https://github.com/wedge1020/v32tools), so `make V32BASIC`,
 `make test`, `make sysinstall` and the rest there build, test and install it with the other tools.
@@ -128,8 +138,9 @@ samples/        classic.bas (numbered listing), guess.bas (+ guess.keys), shapes
 tests/          run.sh, feature tests, expected screens, gfx/, sfx/,
                 mkcart.py (vbin + PNGs + WAVs -> cartridge; --blank-card for v32sim -M)
 tests/mancheck.sh, tests/package_test.sh   lint the manual page; test an unpacked release zip
-docs/USAGE.md   the dialect
-man/man1/       V32BASIC.1
+docs/USAGE.md   the dialect (USAGE.es.md, USAGE.fr.md: Spanish, French)
+man/man1/       V32BASIC.1 (man/es/man1, man/fr/man1: Spanish, French)
+tests/checki18n.py   the translations keep pace with the English pages (make test, make check)
 CMakeLists.txt, cmake/   the CMake build
 .github/        workflows: ci.yml (each push), release-builds.yml (zips for every system)
 ```

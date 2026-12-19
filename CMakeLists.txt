@@ -21,6 +21,8 @@
 #                      /usr/local/Vircon32/v32tools/include/V32BASIC/  basrt.h, basrt.c (the run time)
 #                      /usr/local/Vircon32/v32tools/docs/V32BASIC/     README.md, CHANGELOG.md, LICENSE, docs/USAGE.md
 #                      /usr/local/share/man/man1/V32BASIC.1
+#                      the Spanish and French documents beside the English ones (README.es.md,
+#                      docs/USAGE.fr.md ...) and the pages in share/man/es/man1, share/man/fr/man1
 #       Windows      : <Program Files>/Vircon32/v32tools/V32BASIC.exe
 #                      <Program Files>/Vircon32/v32tools/include/V32BASIC/
 #                      <Program Files>/Vircon32/v32tools/docs/V32BASIC/  (documents, man/man1/V32BASIC.1)
@@ -31,7 +33,8 @@
 #   V32BASIC), so a moved tree keeps working; the configured folder is also
 #   compiled in (V32BASIC_LIBDIR) as the last place to look.
 #
-#   Tests: `version`, `translate` (a sample to C) and `mancheck` always; the
+#   Tests: `version`, `translate` (a sample to C) and `mancheck` (English,
+#   Spanish, French) always, `checki18n` when python3 is found; the
 #   full suite (tests/run.sh: every test and sample compiled, assembled and
 #   run in v32sim) only when v32cc, v32as, v32sim and python3 are found
 #   (PATH, or -DV32CC=... -DV32AS=... -DV32SIM=...; the environment
@@ -109,6 +112,21 @@ message(STATUS "Install prefix: ${CMAKE_INSTALL_PREFIX} (translator in ${V32B_BI
 install(TARGETS V32BASIC RUNTIME DESTINATION "${V32B_BINDIR}")
 install(FILES lib/V32BASIC/basrt.h lib/V32BASIC/basrt.c DESTINATION "${V32B_LIBDIR}")
 install(FILES man/man1/V32BASIC.1 DESTINATION "${V32B_MANDIR}/man1")
+# the translations: the Spanish and French pages in the manual's per-language trees (es/man1,
+# fr/man1), the documents beside the English ones (make install picks one language with DEST_LANG)
+foreach(lang es fr)
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/man/${lang}/man1/V32BASIC.1")
+        install(FILES man/${lang}/man1/V32BASIC.1 DESTINATION "${V32B_MANDIR}/${lang}/man1")
+    endif()
+endforeach()
+file(GLOB V32B_TR_README CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/README.es.md" "${CMAKE_CURRENT_SOURCE_DIR}/README.fr.md")
+file(GLOB V32B_TR_DOCS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/docs/*.es.md" "${CMAKE_CURRENT_SOURCE_DIR}/docs/*.fr.md")
+if(V32B_TR_README)
+    install(FILES ${V32B_TR_README} DESTINATION "${V32B_DOCDIR}")
+endif()
+if(V32B_TR_DOCS)
+    install(FILES ${V32B_TR_DOCS} DESTINATION "${V32B_DOCDIR}/docs")
+endif()
 install(FILES README.md CHANGELOG.md LICENSE DESTINATION "${V32B_DOCDIR}")
 install(FILES docs/USAGE.md DESTINATION "${V32B_DOCDIR}/docs")
 
@@ -133,6 +151,13 @@ if(BUILD_TESTING)
         add_test(NAME mancheck COMMAND "${V32B_SH}"
                  "${CMAKE_CURRENT_SOURCE_DIR}/tests/mancheck.sh"
                  "${CMAKE_CURRENT_SOURCE_DIR}/man/man1/V32BASIC.1")
+        foreach(lang es fr)
+            if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/man/${lang}/man1/V32BASIC.1")
+                add_test(NAME mancheck_${lang} COMMAND "${V32B_SH}"
+                         "${CMAKE_CURRENT_SOURCE_DIR}/tests/mancheck.sh"
+                         "${CMAKE_CURRENT_SOURCE_DIR}/man/${lang}/man1/V32BASIC.1")
+            endif()
+        endforeach()
     endif()
     # the full suite needs the Vircon32 toolchain: v32cc, v32as, v32sim (and python3)
     foreach(tool V32CC V32AS V32SIM)
@@ -150,6 +175,11 @@ if(BUILD_TESTING)
         endif()
     endforeach()
     find_program(V32B_PYTHON NAMES python3)
+    if(V32B_PYTHON)
+        # the Spanish and French pages keep pace with the English ones
+        add_test(NAME checki18n COMMAND "${V32B_PYTHON}" -I
+                 "${CMAKE_CURRENT_SOURCE_DIR}/tests/checki18n.py" "${CMAKE_CURRENT_SOURCE_DIR}")
+    endif()
     if(V32B_SH AND V32CC AND V32AS AND V32SIM AND V32B_PYTHON)
         add_test(NAME regression COMMAND "${V32B_SH}"
                  "${CMAKE_CURRENT_SOURCE_DIR}/tests/run.sh" "$<TARGET_FILE:V32BASIC>")

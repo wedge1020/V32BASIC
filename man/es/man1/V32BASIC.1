@@ -1,0 +1,155 @@
+'\" -*- coding: UTF-8 -*-
+.TH V32BASIC 1 "19 de diciembre de 2026" "V32BASIC 20261219-dev" "Manual de V32BASIC"
+.SH NOMBRE
+V32BASIC \- un BASIC al estilo de QBasic para la consola Vircon32, traducido a C
+.SH SINOPSIS
+.B V32BASIC
+.RI [ opciones ]
+.I program.bas
+.RB [ \-o
+.IR out.c | out.asm | out.vbin ]
+.SH DESCRIPCIÓN
+.B V32BASIC
+lee un programa V32BASIC (BASIC al estilo de QBasic 1.1), numerado o estructurado, y escribe C99 para
+.BR "v32cc \-\-hosted" .
+El C incluye el entorno de ejecución de V32BASIC
+.RI ( basrt.h " y " basrt.c ),
+así que se compila con una sola llamada a v32cc. Un nombre de salida
+.I .asm
+o
+.I .vbin
+hace que V32BASIC ejecute v32cc (y v32as) por sí mismo.
+.PP
+El entorno de ejecución no tiene recolector de basura: las variables de cadena poseen un búfer obtenido con
+.BR malloc ,
+y las cadenas temporales viven en un área de trabajo que se vacía en cada sentencia.
+PEEK, POKE, VARPTR y SADD trabajan con palabras de 32 bits, y la sentencia ASM
+escribe un bloque asm de v32cc (una instrucción entre comillas por cadena, {n%} para una variable).
+TEXTURE("file.png") añade una textura al cartucho; SPRITEDEF recorta sprites de ella y
+SPRITE los dibuja, escalados, reflejados, girados o teñidos (RGB y RGBA crean colores).
+SOUNDFILE("file.wav") añade un sonido al cartucho para PLAYSOUND, STOPSOUND, PAUSESOUND,
+RESUMESOUND, SOUNDVOLUME y SOUNDSPEED en los 16 canales de la consola.
+\(aq$TONE: \(aqfile.tone\(aq añade un archivo de tonos de V32SYNTH: TONE("name") entrega sus canciones,
+efectos e instrumentos a SYNTHPLAY, SYNTHSFX, SYNTHSTOP, SYNTHNOTE, SYNTHVOLUME (volumen general, de la música o
+de los efectos) y
+SYNTHPLAYING, y la música avanza en cada fotograma que el programa espera.
+SAVEDATA y LOADDATA guardan números, cadenas y arrays en archivos de la tarjeta de memoria
+(también KILL, FILEEXISTS, CARDSTATE, CARDFREE y CARDFILE$), firmados con el nombre de \(aq$SAVEID:.
+VIEW PRINT define la ventana de texto con desplazamiento (CLS 2 la borra), y \(aq$PADKEYS: \(aqOFF\(aq impide
+que el mando 0 escriba flechas, Intro, Esc y espacio en INKEY$.
+SELECT CASE sobre un entero con cuatro o más CASE constantes es un switch de C (una tabla de saltos).
+Consulta
+.I docs/USAGE.es.md
+para el dialecto, las extensiones de la consola y las diferencias con QBasic.
+.SH OPCIONES
+.TP
+.BI \-o " archivo"
+Archivo de salida. La extensión elige la etapa:
+.I .c
+(por defecto
+.IR program.c ),
+.IR .asm " o " .vbin .
+.TP
+.B \-g
+Información de depuración: marcadores #line hacia el código fuente .bas, y
+.B \-g
+para v32cc y v32as.
+.TP
+.B \-\-no\-line\-markers
+No escribir marcadores #line.
+.TP
+.B \-\-keep\-c
+Conservar el archivo C intermedio al generar .asm o .vbin.
+.TP
+.BI \-\-cc= ruta ", \-\-as=" ruta
+El v32cc y el v32as que se ejecutan.
+.TP
+.BI \-\-cc\-opt= opción
+Pasa una opción a v32cc; puede repetirse.
+.TP
+.BI \-\-rom\-xml= archivo
+Con una salida
+.I .asm
+o
+.I .vbin
+hace que v32cc escriba la definición de ROM de packrom en
+.I archivo
+(el título y la versión de los metacomandos \(aq$TITLE: y \(aq$VERSION:, y cada archivo de
+.B TEXTURE
+como un
+.I .vtex
+que debe crear png2vircon, cada archivo de
+.B SOUNDFILE
+como un
+.I .vsnd
+para wav2vircon), y escribe los scripts de compilación
+.I Make.sh
+y
+.I Make.bat
+junto al programa: reconstruyen el cartucho en
+.I bin/
+(los archivos intermedios en
+.IR obj/ ),
+ejecutan v32opt cuando está disponible y
+.B NO_OPT
+no está definida, y nunca se escriben encima de un script que no haya escrito V32BASIC.
+.TP
+.B \-\-no\-build\-scripts
+Con
+.BR \-\-rom\-xml ,
+no escribir Make.sh ni Make.bat.
+.TP
+.BR \-\-bounds\-check ", " \-\-no\-bounds\-check
+Comprobar los subíndices de los arrays en tiempo de ejecución (por defecto), o no.
+.TP
+.BI \-\-kbd\-port= n
+Puerto de mando del teclado v32kbd, de 1 a 3, contando desde 0;
+.B auto
+(por defecto) lo encuentra en cualquiera de ellos cuando se pulsa una tecla, y 0 significa sin teclado.
+.TP
+.BI \-\-tmp\-words= n
+Tamaño del área de trabajo de cadenas en palabras (por defecto 16384, mínimo 256).
+.TP
+.BI \-\-gosub\-depth= n
+Anidamiento de GOSUB permitido por procedimiento (por defecto 64).
+.TP
+.B \-Werror
+Tratar los avisos como errores.
+.TP
+.B \-\-version
+Imprimir la versión y salir.
+.TP
+.B \-\-print\-runtime\-dir
+Imprimir el directorio del entorno de ejecución (basrt.h, basrt.c) que V32BASIC pasa a v32cc, y salir.
+.TP
+.B \-\-help
+Imprimir un resumen de las opciones y salir.
+.SH ENTORNO
+.TP
+.B V32BASIC_LIB
+Directorio que contiene basrt.h y basrt.c. Si no se define, se usa el primero de
+.IR ../lib/V32BASIC ,
+.IR include/V32BASIC ,
+.I ../Vircon32/v32tools/include/V32BASIC
+y
+.IR ../share/V32BASIC/lib ,
+junto al binario de V32BASIC, que contenga basrt.h, y después el directorio en el que se instaló.
+.TP
+.BR V32CC ", " V32AS
+El v32cc y el v32as que se ejecutan cuando no se indican
+.BR \-\-cc " y " \-\-as .
+Si no, se buscan en el directorio de V32BASIC y después en el
+.BR PATH .
+.SH EJEMPLOS
+.nf
+V32BASIC game.bas \-o game.vbin
+V32BASIC game.bas \-o game.vbin \-\-rom\-xml=game.xml
+V32BASIC \-\-no\-bounds\-check \-\-kbd\-port=0 demo.bas
+v32cc \-\-hosted \-I "$(V32BASIC \-\-print\-runtime\-dir)" game.c \-o game.asm
+.fi
+.SH ESTADO DE SALIDA
+0 si todo va bien, 1 si el programa tiene errores o falló una herramienta.
+.SH "VÉASE TAMBIÉN"
+.BR v32cc (1),
+.BR v32as (1),
+.BR v32sim (1)

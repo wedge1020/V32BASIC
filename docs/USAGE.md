@@ -1,5 +1,7 @@
 # V32BASIC: usage and dialect
 
+**English** | [Español](USAGE.es.md) | [Français](USAGE.fr.md) <!-- langlinks -->
+
 V32BASIC reads a QBasic-style program and writes C99 for `v32cc --hosted`. This page lists the
 command line, what the language supports, the Vircon32 extensions, and how V32BASIC differs
 from QBasic 1.1.
