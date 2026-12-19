@@ -18,6 +18,9 @@
 #include "V32BASIC.h"
 #include "v32synth.h"
 
+/* Tone.wave_sound has one place for every waveform of the shared V32SYNTH core */
+typedef char wave_sound_is_big_enough[(sizeof(((Tone *)0)->wave_sound) / sizeof(int) >= V32S_WAVES) ? 1 : -1];
+
 const Builtin builtins[] = {
     /* name     suffix ret      args   C function */
     {"ABS",     0,   TY_NONE, "n",   "fabs"},

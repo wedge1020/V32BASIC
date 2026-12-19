@@ -2,6 +2,13 @@
 
 Newest first. The version string is `V32BASIC_VERSION` in `inc/V32BASIC.h` (`V32BASIC --version`).
 
+## 2026-12-19 (version `20261219-dev`; V32SYNTH: bracket fix, soft waves)
+
+- Fix (V32SYNTH): a bracket ends an instrument's name. `[c @maj]2 d` and `@maj[c]2` were written out as `@majd` and `@majc` and refused as unknown instruments.
+- V32SYNTH, eight soft waves: `wave=epiano`, `organ`, `strings`, `reed`, `flute`, `brass`, `marimba` and `choir`, mellower than `saw` and the pulses. They follow the old waves in the list, so every existing `.tone` file gives the same data. The same `v32synth.c` and `v32synth.h` as in v32lua 20261219-dev.
+- `Tone.wave_sound` (`inc/V32BASIC.h`) had room for 9 waves; it has 32 now, and a compile-time check in
+  `src/sema.c` fails the build should the core ever have more.
+
 ## 2026-12-18 (version `20261218-dev`; V32LOGO, text window)
 
 - `VIEW PRINT [top TO bottom]` sets the text window: the rows `PRINT` scrolls (1 to 24; a bottom

@@ -11,7 +11,7 @@
 #include <stdarg.h>
 #include <stdint.h>
 
-#define V32BASIC_VERSION "20261218-dev"
+#define V32BASIC_VERSION "20261219-dev"
 
 /* ---- util.c ------------------------------------------------------------- */
 typedef struct {
@@ -291,7 +291,7 @@ typedef struct {
 typedef struct {
     char *name;             /* as written in '$TONE */
     void *doc;              /* V32SDoc * (v32synth.h) */
-    int wave_sound[9];      /* cartridge sound of each waveform (-1: unused), V32S_WAVES */
+    int wave_sound[32];     /* cartridge sound of each waveform (-1: unused); at least V32S_WAVES (checked in sema.c) */
     int line;
 } Tone;
 /* TONE("name"): the bank and the name as the file writes it, or -1 (sema.c) */
