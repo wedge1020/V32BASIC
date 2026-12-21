@@ -1,0 +1,7 @@
+two
+input$: abc
+arrow 1  30
+played
+stick 100  100  0
+Press any key to continue
+notes and volume: speed writes 7

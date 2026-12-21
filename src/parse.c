@@ -190,7 +190,16 @@ static Expr *primary(P *p)
             e = new_expr(E_APPLY, t->line);
             e->text = t->text;
             e->suffix = t->suffix;
-            parse_args(p, &e->args, &e->noargs);
+            if (t->suffix == '$' && strcmp(t->text, "INPUT") == 0) {
+                /* INPUT$(n [, [#]file]) */
+                vec_push(&e->args, expr(p));
+                if (acceptop(p, ',')) {
+                    acceptop(p, '#');
+                    vec_push(&e->args, expr(p));
+                }
+                expectop(p, ')');
+            } else
+                parse_args(p, &e->args, &e->noargs);
         } else {
             e = new_expr(E_NAME, t->line);
             e->text = t->text;
@@ -623,6 +632,10 @@ static Stmt *parse_select(P *p, int line)
     for (;;) {
         while (tk(p)->kind == TK_NL || tk(p)->kind == TK_COLON)
             adv(p);
+        /* the first CASE (or an empty SELECT's END SELECT) may carry a line number */
+        if (tk(p)->bol && tk(p)->kind == TK_INT && tk1(p)->kind == TK_KW &&
+            (tk1(p)->kw == KW_CASE || tk1(p)->kw == KW_END))
+            adv(p);
         if (!iskw(p, KW_CASE))
             break;
         adv(p);
@@ -665,9 +678,9 @@ static Stmt *parse_print(P *p, int line)
 {
     Stmt *s = new_stmt(p, S_PRINT, line);
     if (acceptop(p, '#')) {
-        error_at(line, "PRINT # (files) is not supported");
-        sync_stmt(p);
-        return s;
+        s->d = expr(p);     /* the file number */
+        if (!acceptop(p, ',') && !at_end(p))
+            error_at(line, "PRINT #: expected a comma after the file number");
     }
     if (acceptkw(p, KW_USING)) {
         s->c = expr(p);     /* the format; then the values, separated by ; or , */
@@ -707,7 +720,10 @@ static Stmt *parse_input(P *p, int line, int is_line)
 {
     Stmt *s = new_stmt(p, is_line ? S_LINEINPUT : S_INPUT, line);
     acceptop(p, ';');       /* INPUT; keeps the cursor on the line: not distinguished */
-    if (tk(p)->kind == TK_STR) {
+    if (acceptop(p, '#')) {
+        s->d = expr(p);     /* the file number */
+        expectop(p, ',');
+    } else if (tk(p)->kind == TK_STR) {
         s->text = tk(p)->text;
         s->len = (int)strlen(s->text);
         adv(p);
@@ -1209,12 +1225,141 @@ static Stmt *statement(P *p)
                     s->d = expr(p);
                     s->has[0] = 1;
                 }
-                if (isop(p, ','))
-                    error_at(line, "CIRCLE arcs and aspect ratios are not supported yet");
+                for (int k = 0; k < 3 && acceptop(p, ','); k++) {     /* start, end, aspect */
+                    Expr *v = NULL;
+                    if (!at_end(p) && !isop(p, ',') && !iskw(p, KW_ELSE))
+                        v = expr(p);
+                    vec_push(&s->items, v);
+                }
             }
             return s;
         case KW_BEEP:
             return new_stmt(p, S_BEEP, line);
+        case KW_PALETTE:        /* PALETTE [attribute, color] */
+            s = new_stmt(p, S_PALETTE, line);
+            if (!at_end(p) && !iskw(p, KW_ELSE)) {
+                s->a = expr(p);
+                expectop(p, ',');
+                s->b = expr(p);
+            }
+            return s;
+        case KW_PAINT:          /* PAINT (x, y) [, [color] [, border]] */
+            s = new_stmt(p, S_PAINT, line);
+            acceptkw(p, KW_STEP);
+            coord(p, &s->a, &s->b);
+            if (acceptop(p, ',')) {
+                if (!at_end(p) && !isop(p, ',') && !iskw(p, KW_ELSE))
+                    s->c = expr(p);
+                if (acceptop(p, ','))
+                    s->d = expr(p);
+            }
+            return s;
+        case KW_GET:            /* GET (x1, y1)-(x2, y2), array */
+            s = new_stmt(p, S_GET, line);
+            if (isop(p, '#') || !isop(p, '(')) {
+                error_at(line, "only the graphics GET (x1, y1)-(x2, y2), array is supported");
+                sync_stmt(p);
+                return s;
+            }
+            coord(p, &s->a, &s->b);
+            expectop(p, '-');
+            coord(p, &s->c, &s->d);
+            expectop(p, ',');
+            vec_push(&s->items, lvalue(p));
+            return s;
+        case KW_PUT:            /* PUT (x, y), array [, PSET | PRESET | XOR | OR | AND] */
+            s = new_stmt(p, S_PUT, line);
+            if (isop(p, '#') || !isop(p, '(')) {
+                error_at(line, "only the graphics PUT (x, y), array is supported");
+                sync_stmt(p);
+                return s;
+            }
+            coord(p, &s->a, &s->b);
+            expectop(p, ',');
+            vec_push(&s->items, lvalue(p));
+            if (acceptop(p, ',')) {
+                if (acceptkw(p, KW_PSET)) s->flag = 1;
+                else if (acceptkw(p, KW_PRESET)) s->flag = 2;
+                else if (acceptkw(p, KW_OR)) s->flag = 3;
+                else if (acceptkw(p, KW_AND)) s->flag = 4;
+                else if (!acceptkw(p, KW_XOR)) {
+                    error_at(line, "PUT: the action is PSET, PRESET, XOR, OR or AND");
+                    sync_stmt(p);
+                }
+            }
+            return s;
+        case KW_PLAY:           /* PLAY music$ */
+            s = new_stmt(p, S_PLAY, line);
+            s->a = expr(p);
+            return s;
+        case KW_SOUND:          /* SOUND frequency, ticks */
+            s = new_stmt(p, S_SOUND, line);
+            s->a = expr(p);
+            expectop(p, ',');
+            s->b = expr(p);
+            return s;
+        case KW_OPEN:           /* OPEN name$ FOR INPUT | OUTPUT | APPEND AS [#]n */
+            s = new_stmt(p, S_OPEN, line);
+            s->a = expr(p);
+            if (!acceptkw(p, KW_FOR)) {
+                error_at(line, "OPEN: write OPEN name$ FOR INPUT, OUTPUT or APPEND AS #n");
+                sync_stmt(p);
+                return s;
+            }
+            if (acceptkw(p, KW_INPUT))
+                s->flag = 0;
+            else if (tk(p)->kind == TK_ID && strcmp(tk(p)->text, "OUTPUT") == 0) {
+                s->flag = 1;
+                adv(p);
+            } else if (tk(p)->kind == TK_ID && strcmp(tk(p)->text, "APPEND") == 0) {
+                s->flag = 2;
+                adv(p);
+            } else {
+                error_at(line, "OPEN: only INPUT, OUTPUT and APPEND files are supported");
+                sync_stmt(p);
+                return s;
+            }
+            if (!acceptkw(p, KW_AS)) {
+                error_at(line, "OPEN: expected AS #n");
+                sync_stmt(p);
+                return s;
+            }
+            acceptop(p, '#');
+            s->b = expr(p);
+            return s;
+        case KW_CLOSE:          /* CLOSE [[#]n [, [#]n ...]] */
+            s = new_stmt(p, S_CLOSE, line);
+            while (!at_end(p) && !iskw(p, KW_ELSE)) {
+                acceptop(p, '#');
+                vec_push(&s->items, expr(p));
+                if (!acceptop(p, ','))
+                    break;
+            }
+            return s;
+        case KW_WRITE:          /* WRITE [#n,] item [, item ...] */
+            s = new_stmt(p, S_WRITE, line);
+            if (acceptop(p, '#')) {
+                s->d = expr(p);
+                if (!acceptop(p, ',') && !at_end(p))
+                    error_at(line, "WRITE #: expected a comma after the file number");
+            }
+            while (!at_end(p) && !iskw(p, KW_ELSE)) {
+                vec_push(&s->items, expr(p));
+                if (!acceptop(p, ',') && !acceptop(p, ';'))
+                    break;
+            }
+            return s;
+        case KW_SYNTHVOICEVOLUME:   /* SYNTHVOICEVOLUME voice, level */
+            s = new_stmt(p, S_SYNTH, line);
+            s->ival = 5;
+            s->a = expr(p);
+            if (!acceptop(p, ',')) {
+                error_at(line, "SYNTHVOICEVOLUME takes a voice and a level: SYNTHVOICEVOLUME 1, 8");
+                sync_stmt(p);
+                return s;
+            }
+            s->b = expr(p);
+            return s;
         case KW_SPRITEDEF: {    /* SPRITEDEF n, texture, (x1, y1)-(x2, y2) [, (hotx, hoty)] */
             Expr *x1, *y1, *x2, *y2;
             s = new_stmt(p, S_SPRITEDEF, line);

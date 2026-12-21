@@ -1,5 +1,5 @@
 '\" -*- coding: UTF-8 -*-
-.TH V32BASIC 1 "19 décembre 2026" "V32BASIC 20261219-dev" "Manuel de V32BASIC"
+.TH V32BASIC 1 "21 décembre 2026" "V32BASIC 20261221-dev" "Manuel de V32BASIC"
 .SH NOM
 V32BASIC \- un BASIC dans le style de QBasic pour la console Vircon32, traduit en C
 .SH SYNOPSIS
@@ -37,6 +37,10 @@ SAVEDATA et LOADDATA conservent des nombres, des chaînes et des tableaux dans d
 (ainsi que KILL, FILEEXISTS, CARDSTATE, CARDFREE et CARDFILE$), signés avec le nom donné par \(aq$SAVEID:.
 VIEW PRINT définit la fenêtre de texte qui défile (CLS 2 l'efface), et \(aq$PADKEYS: \(aqOFF\(aq empêche
 la manette 0 de taper les flèches, Entrée, Échap et espace dans INKEY$.
+PLAY et SOUND, POINT, PAINT, GET, PUT, PALETTE et les fichiers séquentiels sur la carte
+mémoire (OPEN, PRINT #, WRITE, INPUT #) fonctionnent comme dans QBasic ;
+.I docs/USAGE.md
+indique en quoi ils diffèrent.
 SELECT CASE sur un entier avec au moins quatre CASE constants est un switch C (une table de sauts).
 Voir
 .I docs/USAGE.fr.md

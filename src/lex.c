@@ -36,6 +36,7 @@ char *meta_title;
 char *meta_version;
 char *meta_saveid;
 int meta_padkeys = 1;
+int meta_dos_arrows;
 Vec meta_tones;                     /* '$TONE: char* file names, in order */
 Vec meta_tone_lines;                /* their lines (intptr_t) */
 
@@ -43,15 +44,15 @@ Vec meta_tone_lines;                /* their lines (intptr_t) */
    result is the file's name (the caller reads it), else NULL. */
 static char *metacommand(const char *p, int line)
 {
-    static const char *names[] = {"$TITLE", "$VERSION", "$SAVEID", "$INCLUDE", "$TONE", "$PADKEYS"};
-    char *include = NULL, *tone = NULL, *padkeys = NULL;
-    char **dest[] = {&meta_title, &meta_version, &meta_saveid, &include, &tone, &padkeys};
+    static const char *names[] = {"$TITLE", "$VERSION", "$SAVEID", "$INCLUDE", "$TONE", "$PADKEYS", "$ARROWKEYS"};
+    char *include = NULL, *tone = NULL, *padkeys = NULL, *arrows = NULL;
+    char **dest[] = {&meta_title, &meta_version, &meta_saveid, &include, &tone, &padkeys, &arrows};
     int i;
     while (*p == ' ' || *p == '\t')
         p++;
     if (*p != '$')
         return NULL;
-    for (i = 0; i < 6; i++) {
+    for (i = 0; i < 7; i++) {
         size_t n = strlen(names[i]);
         const char *q;
         Buf b = {0};
@@ -114,6 +115,14 @@ static char *metacommand(const char *p, int line)
                 meta_padkeys = (b.s[1] | 32) == 'n';
             else
                 error_at(line, "$PADKEYS wants 'ON' or 'OFF'");
+            free(b.s);
+            return NULL;
+        }
+        if (i == 6) {
+            if (strcasecmp(b.s, "V32DOS") == 0 || strcasecmp(b.s, "QBASIC") == 0)
+                meta_dos_arrows = (b.s[0] | 32) == 'v';
+            else
+                error_at(line, "$ARROWKEYS wants 'QBASIC' or 'V32DOS'");
             free(b.s);
             return NULL;
         }

@@ -134,12 +134,13 @@ chaque procédure.
 | données | `DATA` (nombres, nombres `&H`/`&O`, mots nus, chaînes entre guillemets, éléments vides), `READ`, `RESTORE [label]` : `READ` d'un mot ou d'une chaîne entre guillemets dans un nombre donne `Syntax error`, comme dans QBasic ; `RESTORE label` va au premier élément écrit après l'étiquette |
 | texte | `PRINT` avec `;`, `,` (zones de 14 colonnes), `TAB(n)`, `SPC(n)` ; `PRINT USING` (ci-dessous) ; `CLS [0|1|2]` ; `VIEW PRINT [top TO bottom]` (la fenêtre de texte, voir « L'écran ») ; `LOCATE row, col` ; `COLOR fg[, bg]` |
 | saisie | `INPUT ["prompt";|,] v1, v2$ ...` (`?Redo from start` en cas de saisie incorrecte), `LINE INPUT ["prompt";] v$` |
-| graphismes | `SCREEN n`, `PSET (x, y)[, c]`, `PRESET`, `LINE [(x1, y1)]-(x2, y2)[, c][, B|BF]`, `CIRCLE (x, y), r[, c]` |
+| graphismes | `SCREEN n`, `PSET (x, y)[, c]`, `PRESET`, `LINE [(x1, y1)]-(x2, y2)[, c][, B|BF]`, `CIRCLE (x, y), r[, c]`, `CIRCLE (x, y), r, c, start, end[, aspect]`, `PAINT`, `GET`, `PUT`, `PALETTE` (voir « Lire et copier l'écran ») |
 | sprites | `SPRITEDEF n, texture, (x1, y1)-(x2, y2)[, (hotx, hoty)]`, `SPRITE n, (x, y)[, scalex][, scaley][, angle][, tint]` (voir « Textures et sprites ») |
 | texte en mode graphique | `DRAWTEXT (x, y), text$[, scale][, tint]` : du texte dans la police 10x20 propre à la console, à une position en pixels, par-dessus ce qui est dessiné, mis à l'échelle et teinté comme un sprite (voir « Textures et sprites ») |
-| son | `PLAYSOUND snd[, channel][, volume][, speed][, loop]`, `STOPSOUND [channel]`, `PAUSESOUND [channel]`, `RESUMESOUND [channel]`, `SOUNDVOLUME volume[, channel]`, `SOUNDSPEED speed, channel` (voir « Son et sauvegardes ») |
-| synthé | `SYNTHPLAY cue`, `SYNTHSFX cue`, `SYNTHSTOP [cue]`, `SYNTHNOTE voice, instrument, note[, frames][, volume]`, `SYNTHVOLUME level[, group]` (voir « Musique : V32SYNTH ») |
+| son | `PLAYSOUND snd[, channel][, volume][, speed][, loop]`, `STOPSOUND [channel]`, `PAUSESOUND [channel]`, `RESUMESOUND [channel]`, `SOUNDVOLUME volume[, channel]`, `SOUNDSPEED speed, channel`, `PLAY mml$`, `SOUND hz, ticks` (voir « Son et sauvegardes ») |
+| synthé | `SYNTHPLAY cue`, `SYNTHSFX cue`, `SYNTHSTOP [cue]`, `SYNTHNOTE voice, instrument, note[, frames][, volume]`, `SYNTHVOLUME level[, group]`, `SYNTHVOICEVOLUME voice, level` (voir « Musique : V32SYNTH ») |
 | sauvegardes | `SAVEDATA file$, value, ...`, `LOADDATA file$, variable, ...`, `KILL file$` (voir « Son et sauvegardes ») |
+| fichiers | `OPEN`, `CLOSE`, `PRINT #`, `WRITE [#]`, `INPUT #`, `LINE INPUT #` (voir « Fichiers ») |
 | mémoire | `POKE address, value` (voir « Mémoire et assembleur ») |
 | assembleur | `ASM "instruction" [, "instruction"...]` (voir « Mémoire et assembleur ») |
 | autres | `RANDOMIZE [seed]`, `SLEEP [seconds]`, `BEEP`, `END`, `STOP`, `SYSTEM` ; `WIDTH` et `KEY` sont acceptés et ignorés |
@@ -161,7 +162,8 @@ chaîne les `CASE` les plus probables, ou faites-en des constantes.
 Nombres : `ABS INT FIX SGN SQR SIN COS TAN ATN EXP LOG RND [(n)] TIMER CINT CLNG CSNG CDBL`.
 Chaînes : `LEN ASC(s$[, n]) VAL INSTR([start,] a$, b$) LEFT$ RIGHT$ MID$(s$, start[, n]) CHR$ STR$ UCASE$
 LCASE$ LTRIM$ RTRIM$ SPACE$ STRING$(n, code|s$) HEX$ OCT$`.
-Écran et touches : `INKEY$ CSRLIN POS(0)`.
+Écran et touches : `INKEY$ CSRLIN POS(0) POINT(x, y) STICK(n) STRIG(n) INPUT$(n[, #file])`.
+Fichiers : `EOF(n) FREEFILE` (voir « Fichiers »).
 Tableaux : `LBOUND(a[, dimension]) UBOUND(a[, dimension])` (le tableau par son nom seul, ou `a()` ;
 les dimensions se comptent à partir de 1).
 Mémoire : `PEEK(address) VARPTR(variable) SADD(string$)`.
@@ -235,6 +237,37 @@ les graphismes dessinés sur ces lignes (`PSET`, `LINE`, `SPRITE`, `DRAWTEXT`), 
 graphismes ailleurs restent ; le curseur va sur la première ligne de la fenêtre. `CLS 0` et `CLS 1`,
 et `CLS` sans fenêtre, effacent tout l'écran (le curseur va sur la première ligne de la fenêtre, la
 ligne 1 sans fenêtre). Tout autre nombre donne `Illegal function call`.
+
+## Lire et copier l'écran
+
+Le GPU de la console ne peut pas relire les pixels. Un programme qui utilise `POINT`, `PAINT`,
+`GET`, `PUT` ou `PALETTE` garde donc une copie de l'écran en RAM et dessine à travers elle, ce
+qui coûte du temps processeur ; un programme qui n'en utilise aucun dessine directement sur le
+GPU.
+
+- `POINT(x, y)` est l'attribut de couleur d'un pixel, -1 hors de l'écran.
+- `PAINT (x, y)[, paint][, border]` remplit jusqu'à la couleur de bordure.
+- `GET (x1, y1)-(x2, y2), a` enregistre un rectangle dans un tableau numérique, et
+  `PUT (x, y), a[, action]` le dessine : `XOR` (par défaut), `PSET`, `PRESET`, `OR` ou `AND`. Le
+  tableau garde un élément par pixel après la largeur et la hauteur : il lui faut au moins
+  largeur x hauteur + 2 éléments. C'est la disposition du BASIC de V32DOS : un tableau taillé
+  pour les plans de bits de QBasic est trop petit (`Illegal function call`).
+- `PALETTE attribute, colour` recolore ce qui est dessiné avec cet attribut ; `PALETTE` seul
+  rétablit les couleurs. `SCREEN` les rétablit aussi, et efface l'écran.
+- `PRINT`, `DRAWTEXT` et les sprites ne sont pas dans la copie : `POINT`, `GET` et `PAINT` ne les
+  voient pas.
+
+## Fichiers
+
+Les fichiers texte séquentiels sont conservés sur la carte mémoire, à côté de ceux de `SAVEDATA`.
+
+- `OPEN name$ FOR INPUT|OUTPUT|APPEND AS [#]n`, avec `n` de 1 à 8 ; `FREEFILE` est un numéro
+  libre.
+- `PRINT #n,` et `WRITE #n,` écrivent ; `INPUT #n,`, `LINE INPUT #n,` et `INPUT$(count, #n)`
+  lisent ; `EOF(n)` vaut -1 à la fin ; `CLOSE [#n, ...]` ferme (`END` ferme ce qui reste ouvert).
+- Un nom compte 1 à 23 caractères, pris tels quels (ni lecteurs ni dossiers). La carte garde 16
+  fichiers pour le programme, ceux de `SAVEDATA` compris.
+- Il n'y a ni fichiers à accès direct ni fichiers binaires.
 
 ## Textures et sprites
 
@@ -382,6 +415,11 @@ packrom game.xml -o game.v32
 (`tests/mkcart.py` empaquette aussi les fichiers `.wav`, et `tests/mkcart.py --blank-card card.memc`
 crée une carte vide pour `v32sim -M card.memc`.)
 
+`PLAY` accepte les chaînes musicales de QBasic (`O L T N A-G # + - . < > P MN ML MS MF MB`) et
+`SOUND` une fréquence et une durée en tops d'horloge (18,2 par seconde). Les deux jouent une onde
+carrée sur le canal 3 du SPU, que `PLAYSOUND` sans canal laisse alors libre. La musique `MB`
+continue pendant que le programme tourne, tant qu'il attend des trames.
+
 ## Musique : V32SYNTH
 
 V32SYNTH est le synthétiseur de sons que partagent les outils v32 : un seul fichier texte `.tone`
@@ -428,6 +466,7 @@ LOOP
   note laisse les volumes tels quels. Le groupe peut être une expression ; un groupe autre que 1 ou
   2 donne `Illegal function call` à l'exécution, et une erreur lors de la traduction du programme
   si c'est un nombre.
+- `SYNTHVOICEVOLUME voice, level` : le volume d'une voix, de 1 à 12, entre 0 et 15.
 - `SYNTHPLAYING(cue)` vaut -1 tant qu'une voix joue ce cue, sinon 0 ; `SYNTHPLAYING` seul vaut -1
   tant qu'une musique joue.
 - Le synthétiseur avance d'une trame chaque fois que le programme attend une trame : `VSYNC`,
@@ -481,6 +520,10 @@ appuis sur la manette ne sont transformés en touches que lorsque le programme d
 `INPUT` et `LINE INPUT` lisent une ligne au clavier (Retour arrière modifie, Échap efface). Sans
 clavier branché, ils ouvrent le clavier à l'écran de la bibliothèque C (croix directionnelle et A
 pour taper, START pour Entrée).
+
+`'$ARROWKEYS: 'V32DOS'` donne les flèches comme le BASIC de V32DOS, un caractère chacune :
+`CHR$(30)` haut, `CHR$(31)` bas, `CHR$(29)` gauche, `CHR$(28)` droite ; les autres touches
+spéciales ne donnent alors rien. La valeur par défaut est `'QBASIC'`.
 
 Dans v32sim, `--v32kbd=1 --kbd-sync --kbd-input=FILE` tape les caractères de FILE (saut de ligne =
 Entrée) ; `samples/guess.keys` en est un exemple.
@@ -565,10 +608,9 @@ que le programme est connu pour être correct.
   la procédure affecte une valeur à une telle copie, le nouveau tampon n'est libéré qu'à la fin du
   programme.
 - `INKEY$` attend la trame suivante quand aucune touche n'est en attente (voir « L'écran »).
-- Pas encore pris en charge : `OPEN`/`CLOSE`/`PRINT #`/`INPUT #` et les autres instructions de
-  fichier (`SAVEDATA`/`LOADDATA` conservent les données sur la carte mémoire), `ON ERROR`/`RESUME`/`ERR`, `STATIC`, les chaînes de longueur fixe (`STRING * n` est accepté
-  comme chaîne de longueur variable, avec un avertissement), les champs chaîne dans `TYPE`,
-  `DEF SEG`, `INP`/`OUT` (utilisez `ASM`), `PLAY`/`SOUND` (les sons de cartouche et `PLAYSOUND` à la place), `VIEW` (la zone d'affichage graphique ; `VIEW PRINT` est pris en charge)/`WINDOW`/`PAINT`/
-  `DRAW`/`GET`/`PUT`/`PALETTE`/`POINT` (les textures de cartouche et `SPRITE` remplacent
-  `GET`/`PUT`), les arcs et le rapport d'aspect de `CIRCLE`, `COMMON`/`CHAIN`/`SHELL`,
-  `TIME$`/`DATE$`, `INPUT$`, `ENVIRON$`, `COMMAND$`.
+- Non pris en charge : les fichiers à accès direct et binaires (`FIELD`, `GET #`, `PUT #`,
+  `LOF`, `SEEK`), `ON ERROR`/`RESUME`/`ERR`, `STATIC`, les chaînes de longueur fixe (`STRING * n`
+  est accepté comme chaîne de longueur variable, avec un avertissement), les champs chaîne dans
+  `TYPE`, `DEF SEG`, `INP`/`OUT` (utilisez `ASM`), `VIEW` (la zone d'affichage graphique ;
+  `VIEW PRINT` est pris en charge), `WINDOW`, `DRAW`, `COMMON`/`CHAIN`/`SHELL`,
+  `TIME$`/`DATE$`, `ENVIRON$`, `COMMAND$`.

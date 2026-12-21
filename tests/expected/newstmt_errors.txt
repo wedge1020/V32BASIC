@@ -1,0 +1,7 @@
+newstmt_errors.bas:3: error: the QBasic function LOF is not supported
+newstmt_errors.bas:4: error: the QBasic function SEEK is not supported
+newstmt_errors.bas:5: error: the QBasic function DATE$ is not supported
+newstmt_errors.bas:6: error: GET needs a DIM'd numeric array, written name or name()
+newstmt_errors.bas:7: error: PUT needs a DIM'd numeric array, written name or name()
+newstmt_errors.bas:8: error: POINT takes 2 arguments
+exit 1

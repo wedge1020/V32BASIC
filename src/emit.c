@@ -252,6 +252,8 @@ static char *builtin_call(Expr *e)
         return xprintf("BAS_SND%ld", e->ival);
     if (!strcmp(b->name, "TONE"))
         return xprintf("%ld", e->ival);
+    if (!strcmp(b->name, "INPUT"))
+        return xprintf("bas_inputs(%s, %s)", ce(a0), e->args.n == 2 ? ce(e->args.v[1]) : "-1");
     if (!strcmp(b->name, "SYNTHPLAYING"))
         return xprintf("bas_synthplaying(%d, %s)", e->args.n, e->args.n ? ce(a0) : "0");
     if (!strcmp(b->name, "VARPTR"))
@@ -554,6 +556,18 @@ static void emit_input(Stmt *s)
         Expr *e = s->items.v[i];
         buf_putc(&types, e->ty.k == TY_STR ? 's' : 'n');
     }
+    if (s->d) {             /* INPUT # and LINE INPUT #: one field (or line) at a time */
+        for (i = 0; i < s->items.n; i++) {
+            Expr *e = s->items.v[i];
+            ind();
+            fprintf(out, "bas_fin(%s, %d);\n", ce(s->d), s->kind == S_LINEINPUT);
+            if (e->ty.k == TY_STR)
+                assign(e, xstrdup("bas_in_s(0)"), e->ty);
+            else
+                assign(e, xstrdup("bas_in_n(0)"), ty_of(TY_SNG));
+        }
+        return;
+    }
     ind();
     if (s->kind == S_LINEINPUT)
         fprintf(out, "bas_lineinput(%s);\n",
@@ -768,7 +782,15 @@ static void emit_stmt(Stmt *s)
             ind();
             fputs("bas_tmp_top = _tm;\n", out);
         }
+        if (s->d) {
+            ind();
+            fprintf(out, "bas_fsel_out(%s);\n", ce(s->d));
+        }
         emit_print(s);
+        if (s->d) {
+            ind();
+            fputs("bas_fsel_end();\n", out);
+        }
         return;
     }
     case S_INPUT:
@@ -1022,8 +1044,94 @@ static void emit_stmt(Stmt *s)
         return;
     case S_CIRCLE:
         ind();
-        fprintf(out, "bas_circle(%s, %s, %s, %d, %s);\n", ce(s->a), ce(s->b), ce(s->c), s->has[0],
-                s->d ? ce(s->d) : "0");
+        if (!s->items.n) {
+            fprintf(out, "bas_circle(%s, %s, %s, %d, %s);\n", ce(s->a), ce(s->b), ce(s->c), s->has[0],
+                    s->d ? ce(s->d) : "0");
+            return;
+        }
+        fprintf(out, "bas_arc(%s, %s, %s, %d, %s", ce(s->a), ce(s->b), ce(s->c), s->has[0], s->d ? ce(s->d) : "0");
+        for (i = 0; i < 3; i++) {
+            Expr *v = i < s->items.n ? s->items.v[i] : NULL;
+            fprintf(out, ", %d, %s", v != NULL, v ? ce(v) : "0.0");
+        }
+        fputs(");\n", out);
+        return;
+    case S_PALETTE:
+        ind();
+        fprintf(out, "bas_palette(%d, %s, %s);\n", s->a != NULL, s->a ? ce(s->a) : "0", s->b ? ce(s->b) : "0");
+        return;
+    case S_PAINT:
+        ind();
+        fprintf(out, "bas_paint(%s, %s, %d, %s, %d, %s);\n", ce(s->a), ce(s->b), s->c != NULL, s->c ? ce(s->c) : "0",
+                s->d != NULL, s->d ? ce(s->d) : "0");
+        return;
+    case S_GET:
+    case S_PUT: {
+        Expr *a = s->items.n ? s->items.v[0] : NULL;
+        if (!a || !a->sym)
+            return;
+        ind();
+        if (s->kind == S_GET)
+            fprintf(out, "bas_get(%s, %s, %s, %s, &%s);\n", ce(s->a), ce(s->b), ce(s->c), ce(s->d), var_ref(a->sym));
+        else
+            fprintf(out, "bas_put(%s, %s, &%s, %d);\n", ce(s->a), ce(s->b), var_ref(a->sym), s->flag);
+        return;
+    }
+    case S_PLAY:
+        reset_tmp_for(s->a);
+        ind();
+        fprintf(out, "bas_play(%s);\n", ce(s->a));
+        return;
+    case S_SOUND:
+        ind();
+        fprintf(out, "bas_sound(%s, %s);\n", ce(s->a), ce(s->b));
+        return;
+    case S_OPEN:
+        if (!s->b)
+            return;
+        reset_tmp_for(s->a);
+        ind();
+        fprintf(out, "bas_open(%s, %d, %s);\n", ce(s->a), s->flag, ce(s->b));
+        return;
+    case S_CLOSE:
+        if (!s->items.n) {
+            ind();
+            fputs("bas_close_all();\n", out);
+        }
+        for (i = 0; i < s->items.n; i++) {
+            ind();
+            fprintf(out, "bas_close(%s);\n", ce(s->items.v[i]));
+        }
+        return;
+    case S_WRITE:
+        if (stmt_makes_tmp(s)) {
+            ind();
+            fputs("bas_tmp_top = _tm;\n", out);
+        }
+        if (s->d) {
+            ind();
+            fprintf(out, "bas_fsel_out(%s);\n", ce(s->d));
+        }
+        for (i = 0; i < s->items.n; i++) {
+            Expr *x = s->items.v[i];
+            ind();
+            if (x->ty.k == TY_STR)
+                fprintf(out, "bas_wstr(%s);\n", ce(x));
+            else if (x->ty.k == TY_INT)
+                fprintf(out, "bas_wnum(bas_istr(%s));\n", ce(x));
+            else
+                fprintf(out, "bas_wnum(bas_str(%s));\n", ce(x));
+            if (i + 1 < s->items.n) {
+                ind();
+                fputs("bas_wsep();\n", out);
+            }
+        }
+        ind();
+        fputs("bas_pnl();\n", out);
+        if (s->d) {
+            ind();
+            fputs("bas_fsel_end();\n", out);
+        }
         return;
     case S_BEEP:
         ind();
@@ -1109,7 +1217,8 @@ static void emit_stmt(Stmt *s)
                     nk > 2 && s->items.v[2] ? ce(s->items.v[2]) : "0", nk > 3 && s->items.v[3] != NULL,
                     nk > 3 && s->items.v[3] ? ce(s->items.v[3]) : "15");
         } else
-            fprintf(out, "bas_synth(%d, %d, %s, %s);\n", (int)s->ival, s->ival == 4 ? s->b != NULL : s->a != NULL,
+            fprintf(out, "bas_synth(%d, %d, %s, %s);\n", (int)s->ival,
+                    s->ival == 4 || s->ival == 5 ? s->b != NULL : s->a != NULL,
                     s->a ? ce(s->a) : "0", s->b ? ce(s->b) : "0");
         return;
     case S_SAVEDATA:
@@ -1481,6 +1590,21 @@ void emit_program(Program *p, FILE *f, EmitOpts *o)
     }
     if (p->tones.n)
         fputs("#define BAS_USE_SYNTH 1\n", out);
+    if (p->uses_shadow)
+        fputs("#define BAS_USE_SHADOW 1\n", out);
+    if (p->uses_files)
+        fputs("#define BAS_USE_FILES 1\n", out);
+    if (p->uses_strig)
+        fputs("#define BAS_USE_STRIG 1\n", out);
+    if (p->uses_play)
+        for (i = 0; i < p->sounds.n; i++) {
+            const char *f = p->sounds.v[i];
+            size_t len = strlen(f), want = strlen("v32basic_tone.wav");
+            if (len >= want && !strcmp(f + len - want, "v32basic_tone.wav"))    /* beside the program */
+                fprintf(out, "#define BAS_USE_PLAY 1\n#define BAS_TONE_SND BAS_SND%d\n", i);
+        }
+    if (meta_dos_arrows)
+        fputs("#define BAS_DOS_ARROWS 1\n", out);
     if (!meta_padkeys)
         fputs("#define BAS_PAD_KEYS 0\n", out);
     fputs("#include \"basrt.h\"\n\n", out);

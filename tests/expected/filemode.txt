@@ -1,0 +1,3 @@
+out
+Bad file mode
+Press any key to continue

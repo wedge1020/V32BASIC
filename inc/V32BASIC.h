@@ -11,7 +11,7 @@
 #include <stdarg.h>
 #include <stdint.h>
 
-#define V32BASIC_VERSION "20261219-dev"
+#define V32BASIC_VERSION "20261221-dev"
 
 /* ---- util.c ------------------------------------------------------------- */
 typedef struct {
@@ -69,7 +69,8 @@ enum {
     X(XOR) X(BEEP) X(VSYNC) X(WIDTH) X(KEY) X(DEFFN_UNUSED) X(POKE) X(ASM) X(SPRITE) X(SPRITEDEF) \
     X(PLAYSOUND) X(STOPSOUND) X(PAUSESOUND) X(RESUMESOUND) X(SOUNDVOLUME) X(SOUNDSPEED) \
     X(SAVEDATA) X(LOADDATA) X(KILL) X(DRAWTEXT) \
-    X(SYNTHPLAY) X(SYNTHSFX) X(SYNTHSTOP) X(SYNTHNOTE) X(SYNTHVOLUME) X(VIEW)
+    X(SYNTHPLAY) X(SYNTHSFX) X(SYNTHSTOP) X(SYNTHNOTE) X(SYNTHVOLUME) X(VIEW) \
+    X(SYNTHVOICEVOLUME) X(OPEN) X(CLOSE) X(WRITE) X(PALETTE) X(PAINT) X(GET) X(PUT) X(PLAY) X(SOUND)
 
 enum {
 #define KWENUM(n) KW_##n,
@@ -103,6 +104,7 @@ void lex_file(const char *src, TokList *out);
 char *read_source(const char *path, int line);    /* a file, or NULL after an error at line */
 extern char *meta_title;           /* '$TITLE: metacommand, or NULL */
 extern char *meta_version;         /* '$VERSION: */
+extern int meta_dos_arrows;       /* '$ARROWKEYS: 'V32DOS' */
 extern int meta_padkeys;           /* '$PADKEYS: 'OFF' gives 0: gamepad 0 does not type into INKEY$ */
 extern char *meta_saveid;          /* '$SAVEID: the memory card signature */
 extern Vec meta_tones;              /* '$TONE: tone file names (char*), relative to the program's folder */
@@ -170,7 +172,8 @@ enum {
     S_CLS, S_LOCATE, S_COLOR, S_DATA, S_READ, S_RESTORE, S_RANDOMIZE, S_SWAP, S_SLEEP,
     S_PSET, S_LINE, S_CIRCLE, S_BEEP, S_VSYNC, S_SCREEN, S_NOP, S_CONST, S_SHARED,
     S_POKE, S_ASM, S_MIDSET, S_SPRITEDEF, S_SPRITE, S_DRAWTEXT, S_PLAYSOUND, S_SOUNDCMD, S_SOUNDVOLUME,
-    S_SOUNDSPEED, S_SAVEDATA, S_LOADDATA, S_KILL, S_SYNTH, S_VIEWPRINT
+    S_SOUNDSPEED, S_SAVEDATA, S_LOADDATA, S_KILL, S_SYNTH, S_VIEWPRINT,
+    S_PALETTE, S_PAINT, S_GET, S_PUT, S_PLAY, S_SOUND, S_OPEN, S_CLOSE, S_WRITE
 };
 
 typedef struct Stmt Stmt;
@@ -279,7 +282,11 @@ typedef struct {
     char deftype[26];       /* TY_* per first letter */
     Vec textures;           /* char*: TEXTURE("file") paths, in order of first use */
     Vec sounds;             /* char*: SOUNDFILE("file") paths */
-    int uses_card;          /* SAVEDATA, LOADDATA, KILL, CARDSTATE, FILEEXISTS */
+    int uses_card;          /* SAVEDATA, LOADDATA, KILL, CARDSTATE, FILEEXISTS, OPEN */
+    int uses_shadow;        /* POINT, PAINT, GET, PUT, PALETTE: the screen is kept in RAM too */
+    int uses_play;          /* PLAY, SOUND: the square-wave tone goes into the cartridge */
+    int uses_files;         /* OPEN and the file statements */
+    int uses_strig;         /* STRIG: the triggers are latched every frame */
     Vec tones;              /* Tone*: '$TONE files, read by sema */
     Vec tone_uses;          /* char*: the C names TONE() hands out, handle = index + 1 */
     Vec tone_kinds;         /* intptr_t per use: 's' song or sound effect, 'i' instrument */

@@ -11,13 +11,25 @@
 /* every wait for the next frame goes through here: with a '$TONE file the synth advances one
    frame first, so music keeps time whatever the program waits in (VSYNC, SLEEP, INPUT, ...) */
 static void kb_probe_keys(void);
+#ifdef BAS_USE_PLAY
+static void snd_pump(void);
+#endif
+#ifdef BAS_USE_STRIG
+static void bas_strig_latch(void);
+#endif
 
 static void bas_end_frame(void)
 {
 #ifdef BAS_USE_SYNTH
     synth_update();
 #endif
+#ifdef BAS_USE_PLAY
+    snd_pump();
+#endif
     end_frame();
+#ifdef BAS_USE_STRIG
+    bas_strig_latch();
+#endif
     kb_probe_keys();    /* the keyboard reports one event a frame: read it whatever the program waits in */
 }
 
@@ -42,6 +54,8 @@ void bas_error(int code)
     case BAS_ERR_STACK: m = "Out of stack space"; break;
     case BAS_ERR_FILENAME: m = "Bad file name"; break;
     case BAS_ERR_NOFILE: m = "File not found"; break;
+    case BAS_ERR_FILEMODE: m = "Bad file mode"; break;
+    case BAS_ERR_FILEOPEN: m = "File already open"; break;
     case BAS_ERR_DISKFULL: m = "Disk full"; break;
     case BAS_ERR_PASTEND: m = "Input past end of file"; break;
     case BAS_ERR_NODEVICE: m = "Device unavailable"; break;
@@ -586,6 +600,9 @@ static int bas_t0, bas_f0;
 
 float bas_timer(void)
 {
+#ifdef BAS_USE_PLAY
+    snd_pump();
+#endif
     float t = (float)bas_t0 + (float)(get_frame_counter() - bas_f0) / 60.0f;
     while (t >= 86400.0f)
         t -= 86400.0f;
@@ -741,8 +758,24 @@ static void bas_scroll(void)
     v32term_dirty_range(first, last + V32TERM_COLS - 1);
 }
 
+#ifdef BAS_USE_FILES
+#define BAS_FILES 8
+static FILE *bas_fh[BAS_FILES + 1];
+static int bas_fmode[BAS_FILES + 1];        /* 0 INPUT, 1 OUTPUT, 2 APPEND */
+static int bas_fcol[BAS_FILES + 1];         /* the column of each file's line, for commas and TAB */
+static int bas_fsel;                        /* PRINT # and WRITE #: the file written to; 0: the screen */
+static int bas_screen_col;
+#endif
+
 static void bas_newline(void)
 {
+#ifdef BAS_USE_FILES
+    if (bas_fsel) {
+        fputc('\n', bas_fh[bas_fsel]);
+        bas_col = 0;
+        return;
+    }
+#endif
     bas_col = 0;
     if (bas_row == bas_vbot)
         bas_scroll();
@@ -757,6 +790,13 @@ static void bas_putc(int c)
         bas_newline();
         return;
     }
+#ifdef BAS_USE_FILES
+    if (bas_fsel) {                         /* a file has no width: no wrap */
+        fputc(c, bas_fh[bas_fsel]);
+        bas_col++;
+        return;
+    }
+#endif
     if (bas_col >= V32TERM_COLS)
         bas_newline();
     if (c == 7)
@@ -1107,6 +1147,27 @@ void bas_pspc(int n)
         bas_putc(' ');
 }
 
+/* WRITE: strings in quotes, numbers without the leading blank, commas between */
+void bas_wstr(bstr s)
+{
+    bas_putc('"');
+    bas_ps(s);
+    bas_putc('"');
+}
+
+void bas_wnum(bstr s)
+{
+    int i;
+    for (i = 0; i < s.len; i++)
+        if (s.p[i] != ' ')
+            bas_putc(s.p[i]);
+}
+
+void bas_wsep(void)
+{
+    bas_putc(',');
+}
+
 void bas_pend(void)
 {
     v32term_flush();
@@ -1142,6 +1203,11 @@ void bas_locate(int hr, int r, int hc, int c)
     }
 }
 
+#ifdef BAS_USE_SHADOW
+static void g_cls_rows(int top, int bottom);    /* screen pixel rows; -1, -1: all */
+static void g_background_changed(void);
+#endif
+
 static int bas_gfg = 15;
 
 void bas_color(int hf, int f, int hb, int b)
@@ -1162,7 +1228,11 @@ void bas_color(int hf, int f, int hb, int b)
              * cell on the same paper */
             bas_bg = b;
             v32term_paper = bas_gcolor(b);
+#ifdef BAS_USE_SHADOW
+            g_background_changed();     /* keeps the picture */
+#else
             v32term_redraw();
+#endif
         }
     }
 }
@@ -1198,6 +1268,9 @@ void bas_cls(int what)
             v32term_want[i] = ' ';
         v32term_dirty_range(bas_vtop * V32TERM_COLS, (bas_vbot + 1) * V32TERM_COLS - 1);
         g_rect_px(0, bas_vtop * V32TERM_CELL_H, 640, (bas_vbot - bas_vtop + 1) * V32TERM_CELL_H, v32term_paper);
+#ifdef BAS_USE_SHADOW
+        g_cls_rows(bas_vtop * V32TERM_CELL_H, (bas_vbot + 1) * V32TERM_CELL_H - 1);
+#endif
         bas_row = bas_vtop;
         bas_col = 0;
         return;
@@ -1212,6 +1285,9 @@ void bas_cls(int what)
     }
     v32term_dirty = 0;
     clear_screen(v32term_paper);
+#ifdef BAS_USE_SHADOW
+    g_cls_rows(-1, -1);
+#endif
     bas_row = bas_vtop;
     bas_col = 0;
 }
@@ -1456,6 +1532,15 @@ bstr bas_inkey(void)
     k = kb_pop();
     if (k == 0)
         return BAS_LIT(0, "");
+#ifdef BAS_DOS_ARROWS
+    /* '$ARROWKEYS: 'V32DOS': arrows are CHR$(30) up, 31 down, 29 left, 28 right; no other extended keys */
+    if (k >= 256) {
+        k -= 256;
+        k = k == 'H' ? 30 : k == 'P' ? 31 : k == 'K' ? 29 : k == 'M' ? 28 : 0;
+        if (k == 0)
+            return BAS_LIT(0, "");
+    }
+#endif
     if (k >= 256) {
         char *p = bas_talloc(2);
         p[0] = 0;
@@ -1785,7 +1870,11 @@ void bas_playsound(int snd, int hch, int ch, int hv, float vol, int hs, float sp
         bas_error(BAS_ERR_ILLEGAL);
     if (!hch || ch == -1) {
         for (ch = 0; ch < BAS_FREE_CHANNELS; ch++)
+#ifdef BAS_USE_PLAY
+            if (ch != 3 && get_channel_state(ch) == channel_stopped)    /* 3 is PLAY's */
+#else
             if (get_channel_state(ch) == channel_stopped)
+#endif
                 break;
         if (ch == BAS_FREE_CHANNELS)
             return;
@@ -1871,6 +1960,11 @@ void bas_synth(int what, int has, int v, int group)
     switch (what) {
     case 0: synth_play(bas_tone(v, 's')); break;
     case 1: synth_sfx(bas_tone(v, 's')); break;
+    case 5:         /* SYNTHVOICEVOLUME voice (v), level (group) */
+        if (v < 1 || v > 12 || group < 0 || group > 15)
+            bas_error(BAS_ERR_ILLEGAL);
+        synth_volume_voice(v, group);
+        break;
     case 2:
         if (has)
             synth_stop(bas_tone(v, 's'));
@@ -1931,15 +2025,28 @@ static int bas_region_min_y(void)
     asm { "in R0, GPU_RegionMinY" }
 }
 
+#ifdef BAS_USE_SHADOW
+static int g_pal[256];          /* PALETTE: the colour of an attribute, where g_palset says so */
+static char g_palset[256];
+#endif
+
 int bas_gcolor(int c)
 {
     if (c < 0 || c > 255)
         return c;               /* a colour made by RGB or RGBA */
+#ifdef BAS_USE_SHADOW
+    if (g_palset[c])
+        return g_pal[c];
+#endif
     if (c < 16)
         return bas_cga[c];
     /* other indexes: a fixed 3-3-2 colour cube */
     return (int)(0xFF000000 | (((c & 3) * 85) << 16) | ((((c >> 2) & 7) * 36) << 8) | (((c >> 5) & 7) * 36));
 }
+
+#ifdef BAS_USE_SHADOW
+static void g_screen(int w, int h);
+#endif
 
 void bas_screen(int mode)
 {
@@ -1958,6 +2065,9 @@ void bas_screen(int mode)
     g_offx = (640 - w * g_scale) / 2;
     g_offy = (360 - h * g_scale) / 2;
     bas_gfg = (mode == 0) ? bas_fg : 15;
+#ifdef BAS_USE_SHADOW
+    g_screen(w, h);             /* as QBasic: the default palette and a clear screen */
+#endif
 }
 
 static void g_room(void)
@@ -2021,21 +2131,461 @@ static void g_seg(float x1, float y1, float x2, float y2, int col)
     set_multiply_color(0xFFFFFFFF);
 }
 
+/* ---- the screen in RAM ---------------------------------------------------------
+ * The GPU cannot read pixels back.  A program that uses POINT, PAINT, GET, PUT or PALETTE gets
+ * a copy of the screen in RAM, one word a pixel (its colour, as the statement gave it), and
+ * draws through it.  Sprites, DRAWTEXT and PRINT are not in the copy. */
+#ifdef BAS_USE_SHADOW
+#define G_OTHER 256             /* the bucket of RGB colours in the row tracking */
+#define G_STACK 4096            /* PAINT: pending seeds */
+
+static int *g_fb;
+static int g_w = 640, g_h = 360;
+static int g_clean;             /* the colour CLS left */
+static int g_ymin[257], g_ymax[257];    /* the rows each colour may be on */
+static int g_rn, g_rdir, g_rx0, g_ry0, g_rx1, g_ry1, g_ra;     /* the run of pixels not drawn yet */
+static int g_stk[G_STACK * 2];
+
+static void g_forget(void)
+{
+    int i;
+    for (i = 0; i <= G_OTHER; i++) {
+        g_ymin[i] = 0x7FFF;
+        g_ymax[i] = -1;
+    }
+}
+
+static void g_note(int a, int y1, int y2)
+{
+    int k = a >= 0 && a < 256 ? a : G_OTHER;
+    if (y1 < g_ymin[k])
+        g_ymin[k] = y1;
+    if (y2 > g_ymax[k])
+        g_ymax[k] = y2;
+}
+
+/* a rectangle of screen pixels of one colour onto the GPU, whatever the SCREEN */
+static void g_show(int x, int y, int w, int h, int a)
+{
+    int px = (int)(g_offx + x * g_scale), py = (int)(g_offy + y * g_scale);
+    int pw = (int)(g_offx + (x + w) * g_scale) - px, ph = (int)(g_offy + (y + h) * g_scale) - py;
+    if (pw < 1)
+        pw = 1;
+    if (ph < 1)
+        ph = 1;
+    g_rect_px(px, py, pw, ph, bas_gcolor(a));
+}
+
+static void g_run_flush(void)
+{
+    if (g_rn) {
+        g_show(g_rx0, g_ry0, g_rx1 - g_rx0 + 1, g_ry1 - g_ry0 + 1, g_ra);
+        g_rn = 0;
+    }
+}
+
+/* one pixel: neighbours in a row or a column are drawn as one rectangle */
+static void g_plot(int x, int y, int a)
+{
+    if (x < 0 || y < 0 || x >= g_w || y >= g_h) {
+        g_run_flush();
+        return;
+    }
+    g_fb[y * g_w + x] = a;
+    g_note(a, y, y);
+    if (g_rn && g_ra == a) {
+        if (x >= g_rx0 && x <= g_rx1 && y >= g_ry0 && y <= g_ry1)
+            return;
+        if (g_rdir != 2 && y == g_ry0 && (x == g_rx1 + 1 || x == g_rx0 - 1)) {
+            if (x > g_rx1)
+                g_rx1 = x;
+            else
+                g_rx0 = x;
+            g_rdir = 1;
+            return;
+        }
+        if (g_rdir != 1 && x == g_rx0 && (y == g_ry1 + 1 || y == g_ry0 - 1)) {
+            if (y > g_ry1)
+                g_ry1 = y;
+            else
+                g_ry0 = y;
+            g_rdir = 2;
+            return;
+        }
+    }
+    g_run_flush();
+    g_rx0 = g_rx1 = x;
+    g_ry0 = g_ry1 = y;
+    g_ra = a;
+    g_rdir = 0;
+    g_rn = 1;
+}
+
+/* a filled rectangle: corners in any order, clipped */
+static void g_fill(int x1, int y1, int x2, int y2, int a)
+{
+    int t, x, y;
+    if (x1 > x2)
+        t = x1, x1 = x2, x2 = t;
+    if (y1 > y2)
+        t = y1, y1 = y2, y2 = t;
+    if (x2 < 0 || y2 < 0 || x1 >= g_w || y1 >= g_h)
+        return;
+    if (x1 < 0)
+        x1 = 0;
+    if (y1 < 0)
+        y1 = 0;
+    if (x2 >= g_w)
+        x2 = g_w - 1;
+    if (y2 >= g_h)
+        y2 = g_h - 1;
+    g_run_flush();
+    for (y = y1; y <= y2; y++)
+        for (x = x1; x <= x2; x++)
+            g_fb[y * g_w + x] = a;
+    g_note(a, y1, y2);
+    g_show(x1, y1, x2 - x1 + 1, y2 - y1 + 1, a);
+}
+
+static void g_bres(int x1, int y1, int x2, int y2, int a)
+{
+    int dx = x2 - x1, dy = y2 - y1, sx, sy, err, e2;
+    if (dx < 0)
+        dx = -dx;
+    if (dy < 0)
+        dy = -dy;
+    sx = x1 < x2 ? 1 : -1;
+    sy = y1 < y2 ? 1 : -1;
+    err = dx - dy;
+    for (;;) {
+        g_plot(x1, y1, a);
+        if (x1 == x2 && y1 == y2)
+            break;
+        e2 = 2 * err;
+        if (e2 > -dy) {
+            err -= dy;
+            x1 += sx;
+        }
+        if (e2 < dx) {
+            err += dx;
+            y1 += sy;
+        }
+    }
+    g_run_flush();
+}
+
+static void g_cls_rows(int top, int bottom)
+{
+    int i, y1 = 0, y2 = g_h - 1;
+    if (!g_fb)
+        return;
+    g_rn = 0;
+    if (top < 0) {
+        g_forget();
+        g_clean = bas_bg;
+    } else {
+        y1 = (int)((top - g_offy) / g_scale);
+        y2 = (int)((bottom - g_offy) / g_scale);
+        if (y1 < 0)
+            y1 = 0;
+        if (y2 >= g_h)
+            y2 = g_h - 1;
+    }
+    for (i = y1 * g_w; i < (y2 + 1) * g_w; i++)
+        g_fb[i] = bas_bg;
+    if (top >= 0)
+        g_note(bas_bg, y1, y2);
+}
+
+/* draw every pixel of colour a again */
+static void g_repaint(int a)
+{
+    int x, y, start;
+    for (y = g_ymin[a]; y <= g_ymax[a]; y++) {
+        int *row = g_fb + y * g_w;
+        start = -1;
+        for (x = 0; x <= g_w; x++) {
+            if (x < g_w && row[x] == a) {
+                if (start < 0)
+                    start = x;
+            } else if (start >= 0) {
+                g_show(start, y, x - start, 1, a);
+                start = -1;
+            }
+        }
+    }
+}
+
+/* the text lies on top: show again every cell that has a character */
+static void g_text_again(void)
+{
+    int i;
+    for (i = 0; i < V32TERM_CELLS; i++)
+        if ((v32term_want[i] & 255) != ' ')
+            v32term_shown[i] = -1;
+    v32term_dirty_range(0, V32TERM_CELLS - 1);
+    v32term_flush();
+}
+
+/* the background's colour changed: clear to it and put the picture back */
+static void g_repaint_all(void)
+{
+    int a, x, y;
+    g_run_flush();
+    clear_screen(v32term_paper);
+    for (a = 0; a < 256; a++)
+        if (a != g_clean)
+            g_repaint(a);
+    for (y = g_ymin[G_OTHER]; y <= g_ymax[G_OTHER]; y++)
+        for (x = 0; x < g_w; x++) {
+            int c = g_fb[y * g_w + x];
+            if (c < 0 || c > 255)
+                g_show(x, y, 1, 1, c);
+        }
+    g_text_again();
+}
+
+/* COLOR , background: what CLS had left becomes the new background */
+static void g_background_changed(void)
+{
+    int i;
+    if (!g_fb)
+        return;
+    g_run_flush();
+    if (g_clean != bas_bg) {
+        for (i = 0; i < g_w * g_h; i++)
+            if (g_fb[i] == g_clean)
+                g_fb[i] = bas_bg;
+        g_clean = bas_bg;
+        g_note(bas_bg, 0, g_h - 1);
+    }
+    g_repaint_all();
+}
+
+static void g_palette_reset(void)
+{
+    int i;
+    for (i = 0; i < 256; i++)
+        g_palset[i] = 0;
+    for (i = 0; i < 16; i++)
+        v32term_palette[i] = bas_cga[i];
+    v32term_paper = bas_gcolor(bas_bg);
+}
+
+static void g_screen(int w, int h)
+{
+    if (!g_fb) {
+        g_fb = malloc(640 * 480 * sizeof(int));
+        if (!g_fb)
+            bas_error(BAS_ERR_MEMORY);
+    }
+    g_w = w;
+    g_h = h;
+    g_rn = 0;
+    g_palette_reset();
+    g_cls_rows(-1, -1);
+    bas_scr_text = 1;
+    bas_cls(0);
+}
+
+/* PALETTE attribute, color: everything drawn in the attribute changes colour at once.  The colour
+   is EGA's 0..63 (SCREEN 11, 12, 13: QBasic's 65536*blue + 256*green + red, each 0..63), or one
+   made by RGB or RGBA (negative).  PALETTE alone: the default colours. */
+void bas_palette(int has, int attr, int color)
+{
+    int old, col, r, g, b, i;
+    g_run_flush();
+    if (!has) {
+        g_palette_reset();
+        g_repaint_all();
+        return;
+    }
+    if (attr < 0 || attr > 255)
+        bas_error(BAS_ERR_ILLEGAL);
+    if (color < 0)
+        col = color;
+    else {
+        if (g_mode == 11 || g_mode == 12 || g_mode == 13) {
+            r = color & 255;
+            g = (color >> 8) & 255;
+            b = (color >> 16) & 255;
+            if (r > 63 || g > 63 || b > 63 || color > 0xFFFFFF)
+                bas_error(BAS_ERR_ILLEGAL);
+            r = r * 255 / 63;
+            g = g * 255 / 63;
+            b = b * 255 / 63;
+        } else {
+            if (color > 63)
+                bas_error(BAS_ERR_ILLEGAL);
+            /* bits 0-2: blue, green, red; bits 3-5: their dim halves */
+            r = (((color >> 2) & 1) * 2 + ((color >> 5) & 1)) * 85;
+            g = (((color >> 1) & 1) * 2 + ((color >> 4) & 1)) * 85;
+            b = ((color & 1) * 2 + ((color >> 3) & 1)) * 85;
+        }
+        col = (int)(0xFF000000 | (b << 16) | (g << 8) | r);
+    }
+    old = bas_gcolor(attr);
+    g_pal[attr] = col;
+    g_palset[attr] = 1;
+    if (attr < 16)
+        v32term_palette[attr] = col;        /* text in this attribute */
+    if (col == old)
+        return;
+    if (attr == bas_bg)
+        v32term_paper = col;
+    if (attr == g_clean)
+        g_repaint_all();
+    else {
+        g_repaint(attr);
+        for (i = 0; i < V32TERM_CELLS; i++)
+            if ((v32term_want[i] & 255) != ' ')
+                break;
+        if (i < V32TERM_CELLS)
+            g_text_again();
+    }
+}
+
+int bas_point(int x, int y)
+{
+    if (x < 0 || y < 0 || x >= g_w || y >= g_h)
+        return -1;
+    return g_fb[y * g_w + x];
+}
+
+/* PAINT: a scanline fill from (x, y), up to pixels of the border colour */
+void bas_paint(int x, int y, int hc, int c, int hb, int border)
+{
+    int sp, px, py, l, r, ny, i, inrun, dy, p;
+    if (!hc)
+        c = bas_gfg;
+    if (!hb)
+        border = c;
+    if (x < 0 || y < 0 || x >= g_w || y >= g_h)
+        return;
+    g_stk[0] = x;
+    g_stk[1] = y;
+    sp = 1;
+    while (sp > 0) {
+        sp--;
+        px = g_stk[sp * 2];
+        py = g_stk[sp * 2 + 1];
+        p = g_fb[py * g_w + px];
+        if (p == border || p == c)
+            continue;
+        l = px;
+        while (l > 0 && g_fb[py * g_w + l - 1] != border && g_fb[py * g_w + l - 1] != c)
+            l--;
+        r = px;
+        while (r < g_w - 1 && g_fb[py * g_w + r + 1] != border && g_fb[py * g_w + r + 1] != c)
+            r++;
+        g_fill(l, py, r, py, c);
+        for (dy = -1; dy <= 1; dy += 2) {
+            ny = py + dy;
+            if (ny < 0 || ny >= g_h)
+                continue;
+            inrun = 0;
+            for (i = l; i <= r; i++) {
+                p = g_fb[ny * g_w + i];
+                if (p != border && p != c) {
+                    if (!inrun) {
+                        if (sp >= G_STACK)
+                            bas_error(BAS_ERR_MEMORY);
+                        g_stk[sp * 2] = i;
+                        g_stk[sp * 2 + 1] = ny;
+                        sp++;
+                        inrun = 1;
+                    }
+                } else
+                    inrun = 0;
+            }
+        }
+    }
+}
+
+/* A GET picture in a numeric array: the width, the height, then one word a pixel, row by row
+   (words, whatever the array's type: the program is not meant to look). */
+void bas_get(int x1, int y1, int x2, int y2, bas_arr *a)
+{
+    int t, x, y, *d = (int *)a->data;
+    if (x1 > x2)
+        t = x1, x1 = x2, x2 = t;
+    if (y1 > y2)
+        t = y1, y1 = y2, y2 = t;
+    if (!d || (x2 - x1 + 1) * (y2 - y1 + 1) + 2 > a->total)
+        bas_error(BAS_ERR_ILLEGAL);
+    *d++ = x2 - x1 + 1;
+    *d++ = y2 - y1 + 1;
+    for (y = y1; y <= y2; y++)
+        for (x = x1; x <= x2; x++)
+            *d++ = x < 0 || y < 0 || x >= g_w || y >= g_h ? 0 : g_fb[y * g_w + x];
+}
+
+/* action: 0 XOR (the default), 1 PSET, 2 PRESET, 3 OR, 4 AND */
+void bas_put(int x, int y, bas_arr *a, int action)
+{
+    int i, j, w, h, v, px, py, *d = (int *)a->data;
+    int mask = g_mode == 13 ? 255 : 15;
+    if (!d || a->total < 2)
+        bas_error(BAS_ERR_ILLEGAL);
+    w = d[0];
+    h = d[1];
+    if (w < 1 || h < 1 || w > 640 || h > 480 || w * h + 2 > a->total)
+        bas_error(BAS_ERR_ILLEGAL);
+    d += 2;
+    for (j = 0; j < h; j++) {
+        py = y + j;
+        for (i = 0; i < w; i++) {
+            v = *d++;
+            px = x + i;
+            if (px < 0 || py < 0 || px >= g_w || py >= g_h)
+                continue;
+            if (action == 0)
+                v ^= g_fb[py * g_w + px];
+            else if (action == 2)
+                v = v >= 0 && v <= mask ? v ^ mask : v ^ 0x00FFFFFF;
+            else if (action == 3)
+                v |= g_fb[py * g_w + px];
+            else if (action == 4)
+                v &= g_fb[py * g_w + px];
+            g_plot(px, py, v);
+        }
+    }
+    g_run_flush();
+}
+#endif
+
 void bas_pset(int x, int y, int hc, int c, int preset)
 {
     int col = hc ? c : (preset ? bas_bg : bas_gfg);
+#ifdef BAS_USE_SHADOW
+    g_plot(x, y, col);
+    g_run_flush();
+#else
     g_rect(x, y, x, y, bas_gcolor(col));
+#endif
     g_lastx = x;
     g_lasty = y;
 }
 
 void bas_line(int h1, int x1, int y1, int x2, int y2, int hc, int c, int box)
 {
-    int col = bas_gcolor(hc ? c : bas_gfg);
+    int col = hc ? c : bas_gfg;
     if (!h1) {
         x1 = g_lastx;
         y1 = g_lasty;
     }
+#ifdef BAS_USE_SHADOW
+    if (box == 2)
+        g_fill(x1, y1, x2, y2, col);
+    else if (box == 1) {
+        g_fill(x1, y1, x2, y1, col);
+        g_fill(x1, y2, x2, y2, col);
+        g_fill(x1, y1, x1, y2, col);
+        g_fill(x2, y1, x2, y2, col);
+    } else
+        g_bres(x1, y1, x2, y2, col);
+#else
+    col = bas_gcolor(col);
     if (box == 2)
         g_rect(x1, y1, x2, y2, col);
     else if (box == 1) {
@@ -2045,31 +2595,415 @@ void bas_line(int h1, int x1, int y1, int x2, int y2, int hc, int c, int box)
         g_rect(x2, y1, x2, y2, col);
     } else
         g_seg(x1, y1, x2, y2, col);
+#endif
     g_lastx = x2;
     g_lasty = y2;
 }
 
-void bas_circle(int x, int y, int r, int hc, int c)
+static int g_round(float f)
 {
-    int col = bas_gcolor(hc ? c : bas_gfg);
-    int i, n = (int)(r * g_scale);
-    float px, py;
+    return f < 0 ? -(int)(0.5f - f) : (int)(f + 0.5f);
+}
+
+/* an ellipse, or the arc from a0 over span radians, counter-clockwise from 3 o'clock */
+static void g_curve(int x, int y, float rx, float ry, float a0, float span, int col)
+{
+    float big = rx > ry ? rx : ry;
+    int i, n;
+#ifdef BAS_USE_SHADOW
+    n = (int)(span * big * 1.5f) + 8;       /* pixel by pixel, without gaps */
+    for (i = 0; i <= n; i++) {
+        float a = a0 + span * i / n;
+        g_plot(g_round(x + rx * cosf(a)), g_round(y - ry * sinf(a)), col);
+    }
+    g_run_flush();
+#else
+    float px = x + rx * cosf(a0), py = y - ry * sinf(a0);
+    n = (int)(big * g_scale * span / 6.2831853f);
     if (n < 12)
         n = 12;
     if (n > 64)
         n = 64;
-    px = x + (float)r;
-    py = y;
+    col = bas_gcolor(col);
     for (i = 1; i <= n; i++) {
-        float a = 6.2831853f * i / n;
-        float qx = x + r * cosf(a), qy = y + r * sinf(a);
+        float a = a0 + span * i / n;
+        float qx = x + rx * cosf(a), qy = y - ry * sinf(a);
         g_seg(px, py, qx, qy, col);
         px = qx;
         py = qy;
     }
+#endif
+}
+
+void bas_circle(int x, int y, int r, int hc, int c)
+{
+    g_curve(x, y, (float)r, (float)r, 0.0f, 6.2831853f, hc ? c : bas_gfg);
     g_lastx = x;
     g_lasty = y;
 }
+
+/* CIRCLE with start, end or aspect.  A negative angle also draws the radius to that end, as in
+   QBasic.  An aspect below 1 gives a flat ellipse, above 1 a tall one; the default is 1 (the
+   console's pixels are square). */
+void bas_arc(int x, int y, int r, int hc, int c, int hs, float a0, int he, float a1, int ha, float aspect)
+{
+    int col = hc ? c : bas_gfg;
+    float rx = r, ry = r, span, e;
+    int k;
+    if (r < 0)
+        bas_error(BAS_ERR_ILLEGAL);
+    if (!ha)
+        aspect = 1.0f;
+    if (aspect < 0)
+        aspect = -aspect;
+    if (aspect > 0 && aspect < 1)
+        ry = r * aspect;
+    else if (aspect > 1)
+        rx = r / aspect;
+    if (!hs)
+        a0 = 0.0f;
+    if (!he)
+        a1 = 6.2831853f;
+    for (k = 0; k < 2; k++) {
+        e = k ? a1 : a0;
+        if (e < 0) {
+            e = -e;
+#ifdef BAS_USE_SHADOW
+            g_bres(x, y, g_round(x + rx * cosf(e)), g_round(y - ry * sinf(e)), col);
+#else
+            g_seg(x, y, x + rx * cosf(e), y - ry * sinf(e), bas_gcolor(col));
+#endif
+        }
+        if (k)
+            a1 = e;
+        else
+            a0 = e;
+    }
+    span = a1 - a0;
+    if (span < 0)
+        span += 6.2831853f;
+    g_curve(x, y, rx, ry, a0, span, col);
+    g_lastx = x;
+    g_lasty = y;
+}
+
+/* ---- QBasic's joystick: the d-pad and A, B -------------------------------------- */
+
+static int bas_pad_count(int button, int port);
+
+/* STICK(0), STICK(1): x and y of gamepad 0; 2, 3: of gamepad 1.  1, 100 (centre) or 200. */
+int bas_stick(int n)
+{
+    int port, low;
+    if (n < 0 || n > 3)
+        bas_error(BAS_ERR_ILLEGAL);
+    port = n >> 1;
+    low = (n & 1) ? 2 : 0;
+    if (bas_pad_count(low, port) > 0)
+        return 1;
+    return bas_pad_count(low + 1, port) > 0 ? 200 : 100;
+}
+
+#ifdef BAS_USE_STRIG
+static int bas_trig[4];         /* pressed since STRIG last asked: pad 0 A, pad 1 A, pad 0 B, pad 1 B */
+
+static void bas_strig_latch(void)
+{
+    int k;
+    for (k = 0; k < 4; k++)
+        if (bas_pad_count(k < 2 ? 4 : 5, k & 1) == 1)
+            bas_trig[k] = 1;
+}
+#endif
+
+/* STRIG(n): odd n, -1 while the button is down; even n, -1 if it was pressed since the last
+   STRIG(n).  0, 1: A of gamepad 0; 2, 3: A of gamepad 1; 4 to 7: the same with B. */
+int bas_strig(int n)
+{
+    int k, down;
+    if (n < 0 || n > 7)
+        bas_error(BAS_ERR_ILLEGAL);
+    k = n >> 1;                 /* 0 pad 0 A, 1 pad 1 A, 2 pad 0 B, 3 pad 1 B */
+    down = bas_pad_count(k < 2 ? 4 : 5, k & 1);
+    if (n & 1)
+        return down > 0 ? -1 : 0;
+#ifdef BAS_USE_STRIG
+    if (bas_trig[k] || down == 1) {
+        bas_trig[k] = 0;
+        return -1;
+    }
+#endif
+    return 0;
+}
+
+/* ---- PLAY and SOUND --------------------------------------------------------------
+ * The cartridge holds one looped square wave (32 samples a cycle, 44100 Hz); every note is that
+ * sound at another speed, on SPU channel 3 (below the V32SYNTH player's 4..15).  Notes are
+ * queued and started by snd_pump(), once a frame, so background music (MB) plays on while the
+ * program runs.  Notes shorter than a frame merge; the average tempo is exact. */
+#ifdef BAS_USE_PLAY
+#define SND_CHANNEL 3
+#define SND_QUEUE 512
+
+static float snd_q_freq[SND_QUEUE], snd_q_len[SND_QUEUE], snd_q_on[SND_QUEUE];
+static int snd_qhead, snd_qcount, snd_ready, snd_active, snd_sounding, snd_last = -1, snd_base;
+static float snd_tail, snd_head_at, snd_off_at;
+static int snd_octave = 4, snd_tempo = 120, snd_length = 4, snd_mode = 1, snd_fore = 1;
+static const float snd_oct0[12] = {
+    32.7032f, 34.6478f, 36.7081f, 38.8909f, 41.2034f, 43.6535f,
+    46.2493f, 48.9994f, 51.9131f, 55.0f, 58.2705f, 61.7354f
+};
+
+static void snd_setup(void)
+{
+    if (snd_ready)
+        return;
+    select_sound(BAS_TONE_SND);
+    set_sound_loop_start(0);
+    set_sound_loop_end(32 * 40);
+    set_sound_loop(true);
+    assign_channel_sound(SND_CHANNEL, BAS_TONE_SND);
+    select_channel(SND_CHANNEL);
+    set_channel_volume(0.4f);
+    snd_ready = 1;
+}
+
+static void snd_silence(void)
+{
+    if (snd_sounding)
+        stop_channel(SND_CHANNEL);
+    snd_sounding = 0;
+}
+
+static void snd_pump(void)
+{
+    int f, started = 0;
+    float t, freq = 0, on;
+    if (!snd_active)
+        return;
+    f = get_frame_counter();
+    if (f == snd_last)
+        return;
+    snd_last = f;
+    t = f - snd_base;
+    while (snd_qcount > 0 && snd_head_at <= t) {
+        freq = snd_q_freq[snd_qhead];
+        on = snd_q_on[snd_qhead];
+        snd_off_at = snd_head_at + on;
+        snd_head_at = snd_head_at + snd_q_len[snd_qhead];
+        snd_qhead = (snd_qhead + 1) % SND_QUEUE;
+        snd_qcount--;
+        started = 1;
+    }
+    if (started) {
+        if (freq > 0 && snd_off_at > t) {
+            snd_setup();
+            select_channel(SND_CHANNEL);
+            set_channel_speed(freq / 1378.125f);
+            play_channel(SND_CHANNEL);
+            set_channel_loop(true);
+            snd_sounding = 1;
+        } else
+            snd_silence();
+    } else if (snd_sounding && t >= snd_off_at)
+        snd_silence();
+    if (snd_qcount == 0 && t >= snd_tail) {
+        snd_silence();
+        snd_active = 0;
+    }
+}
+
+static void snd_wait(void)
+{
+    while (snd_active) {
+        v32term_flush();
+        bas_end_frame();
+    }
+}
+
+static void snd_add(float freq, float frames, float on)
+{
+    int slot;
+    while (snd_qcount >= SND_QUEUE)
+        bas_end_frame();
+    if (!snd_active) {                  /* idle: time 0 is now */
+        snd_base = get_frame_counter();
+        snd_tail = 0;
+        snd_head_at = 0;
+        snd_last = -1;
+        snd_active = 1;
+    }
+    slot = (snd_qhead + snd_qcount) % SND_QUEUE;
+    snd_q_freq[slot] = freq;
+    snd_q_len[slot] = frames;
+    snd_q_on[slot] = on;
+    snd_qcount++;
+    if (snd_qcount == 1)
+        snd_head_at = snd_tail;
+    snd_tail = snd_tail + frames;
+}
+
+static float snd_hz(int n)          /* semitones from C of octave 0 */
+{
+    float hz;
+    int oct = 0;
+    while (n < 0) {
+        n += 12;
+        oct--;
+    }
+    hz = snd_oct0[n % 12];
+    for (oct += n / 12; oct > 0; oct--)
+        hz = hz * 2;
+    for (; oct < 0; oct++)
+        hz = hz / 2;
+    return hz;
+}
+
+static void snd_note(float hz, int l, int dots)
+{
+    float frames = 240.0f * 60.0f / (snd_tempo * l), add = frames, on;
+    while (dots-- > 0) {
+        add = add / 2;
+        frames = frames + add;
+    }
+    if (hz <= 0)
+        on = 0;
+    else
+        on = snd_mode == 2 ? frames : snd_mode == 0 ? frames * 0.75f : frames * 0.875f;
+    snd_add(hz, frames, on);
+}
+
+static int snd_num(bstr s, int *i)  /* a whole number at *i, or -1 */
+{
+    int n = 0, any = 0;
+    while (*i < s.len && bas_isdig(s.p[*i])) {
+        n = n * 10 + (s.p[*i] - '0');
+        (*i)++;
+        any = 1;
+        if (n > 100000)
+            n = 100000;
+    }
+    return any ? n : -1;
+}
+
+static int snd_dots(bstr s, int *i)
+{
+    int n = 0;
+    while (*i < s.len && s.p[*i] == '.') {
+        n++;
+        (*i)++;
+    }
+    return n;
+}
+
+static int snd_upper(int c)
+{
+    return c >= 'a' && c <= 'z' ? c - 32 : c;
+}
+
+/* QBasic's music language: A-G with # + -, lengths and dots, O < >, L, T, P, N, MN ML MS MF MB */
+void bas_play(bstr s)
+{
+    int i = 0, c, n, l, semi, bad = 0;
+    snd_setup();
+    while (i < s.len && !bad) {
+        c = snd_upper(s.p[i++]);
+        if (c == ' ' || c == ';' || c == '\t')
+            continue;
+        if (c >= 'A' && c <= 'G') {
+            semi = c == 'C' ? 0 : c == 'D' ? 2 : c == 'E' ? 4 : c == 'F' ? 5 : c == 'G' ? 7 : c == 'A' ? 9 : 11;
+            if (i < s.len && (s.p[i] == '#' || s.p[i] == '+')) {
+                semi++;
+                i++;
+            } else if (i < s.len && s.p[i] == '-') {
+                semi--;
+                i++;
+            }
+            l = snd_num(s, &i);
+            if (l < 0)
+                l = snd_length;
+            if (l < 1 || l > 64)
+                bad = 1;
+            else {
+                n = snd_dots(s, &i);
+                snd_note(snd_hz(snd_octave * 12 + semi), l, n);
+            }
+        } else if (c == 'O') {
+            n = snd_num(s, &i);
+            if (n < 0 || n > 6)
+                bad = 1;
+            else
+                snd_octave = n;
+        } else if (c == '<') {
+            if (snd_octave > 0)
+                snd_octave--;
+        } else if (c == '>') {
+            if (snd_octave < 6)
+                snd_octave++;
+        } else if (c == 'L') {
+            n = snd_num(s, &i);
+            if (n < 1 || n > 64)
+                bad = 1;
+            else
+                snd_length = n;
+        } else if (c == 'T') {
+            n = snd_num(s, &i);
+            if (n < 32 || n > 255)
+                bad = 1;
+            else
+                snd_tempo = n;
+        } else if (c == 'P') {
+            l = snd_num(s, &i);
+            if (l < 1 || l > 64)
+                bad = 1;
+            else {
+                n = snd_dots(s, &i);
+                snd_note(0, l, n);
+            }
+        } else if (c == 'N') {
+            n = snd_num(s, &i);
+            if (n < 0 || n > 84)
+                bad = 1;
+            else {
+                l = snd_dots(s, &i);
+                snd_note(n == 0 ? 0 : snd_hz(n - 1), snd_length, l);
+            }
+        } else if (c == 'M') {
+            c = i < s.len ? snd_upper(s.p[i++]) : 0;
+            if (c == 'N')
+                snd_mode = 1;
+            else if (c == 'L')
+                snd_mode = 2;
+            else if (c == 'S')
+                snd_mode = 0;
+            else if (c == 'F')
+                snd_fore = 1;
+            else if (c == 'B')
+                snd_fore = 0;
+            else
+                bad = 1;
+        } else
+            bad = 1;
+    }
+    if (bad)
+        bas_error(BAS_ERR_ILLEGAL);
+    if (snd_fore)
+        snd_wait();
+}
+
+/* SOUND frequency (37..32767 Hz), ticks of 1/18.2 s: waits until it has played */
+void bas_sound(float hz, float ticks)
+{
+    float frames = ticks / 18.2f * 60.0f;
+    if (hz < 37 || hz > 32767 || ticks < 0 || ticks > 65535)
+        bas_error(BAS_ERR_ILLEGAL);
+    snd_setup();
+    if (frames < 1)
+        return;
+    snd_add(hz, frames, frames);
+    snd_wait();
+}
+#endif
 
 /* ---- sprites: regions of cartridge textures ------------------------------------ */
 
@@ -2227,9 +3161,32 @@ static void bas_wait_end(void)
     v32_restart();
 }
 
+#ifdef BAS_USE_FILES
+static int bas_close_quietly(void);
+#endif
+
+/* the program is over, or stops on an error: back to the screen, files written */
+static void bas_finish_files(void)
+{
+#ifdef BAS_USE_FILES
+    if (bas_fsel) {
+        bas_fsel = 0;
+        bas_col = bas_screen_col;
+    }
+    if (bas_close_quietly()) {
+        if (bas_col > 0)
+            bas_newline();
+        bas_puts("Disk full: a file was not written");
+        bas_newline();
+    }
+#endif
+}
+
 void bas_end(void)
 {
-    int a = bas_attr;
+    int a;
+    bas_finish_files();
+    a = bas_attr;
     if (bas_col > 0)
         bas_newline();
     bas_attr = V32TERM_INK(14);
@@ -2240,6 +3197,7 @@ void bas_end(void)
 
 static void bas_msg_end(const char *msg)
 {
+    bas_finish_files();
     if (bas_col > 0)
         bas_newline();
     bas_attr = V32TERM_INK(12);
@@ -2593,5 +3551,194 @@ void bas_load_arr(bas_arr *a, int kind)
 void bas_load_end(void)
 {
     bas_load_free();
+}
+#endif
+
+/* ---- INPUT$ ---------------------------------------------------------------------- */
+
+#ifdef BAS_USE_FILES
+static FILE *bas_reading(int n);
+#endif
+
+/* INPUT$(n): n keys, waiting, no echo (file < 0); INPUT$(n, #f): n characters of the file */
+bstr bas_inputs(int n, int file)
+{
+    char *p;
+    int i = 0;
+    if (n < 1 || n > 32767)
+        bas_error(BAS_ERR_ILLEGAL);
+    p = bas_talloc(n);
+#ifdef BAS_USE_FILES
+    if (file >= 0) {
+        FILE *f = bas_reading(file);
+        for (i = 0; i < n; i++) {
+            int c = fgetc(f);
+            if (c == EOF)
+                bas_error(BAS_ERR_PASTEND);
+            p[i] = c;
+        }
+        return bas_mk(p, n);
+    }
+#endif
+    while (i < n) {
+        int mark = bas_tmp_top;
+        bstr k = bas_inkey();
+        if (k.len == 1)
+            p[i++] = k.p[0];
+        bas_tmp_top = mark;
+    }
+    return bas_mk(p, n);
+}
+
+/* ---- files -------------------------------------------------------------------------
+ * OPEN keeps text files on the memory card, beside SAVEDATA's: up to 16 on a card, names of 1 to
+ * 23 characters (taken as written: no drives or folders), a line ends with LF.  A file is held in
+ * RAM while open and reaches the card when it is closed. */
+#ifdef BAS_USE_FILES
+static char bas_fnames[BAS_FILES + 1][V32CARD_NAME_LEN];
+
+static void bas_check_fnum(int n)
+{
+    if (n < 1 || n > BAS_FILES)
+        bas_error(BAS_ERR_FILENAME);
+}
+
+static FILE *bas_opened(int n)
+{
+    bas_check_fnum(n);
+    if (!bas_fh[n])
+        bas_error(BAS_ERR_FILENAME);
+    return bas_fh[n];
+}
+
+static FILE *bas_reading(int n)
+{
+    FILE *f = bas_opened(n);
+    if (bas_fmode[n] != 0)
+        bas_error(BAS_ERR_FILEMODE);
+    return f;
+}
+
+void bas_open(bstr name, int mode, int n)
+{
+    const char *s = bas_cname(name);
+    int k;
+    bas_check_fnum(n);
+    if (bas_fh[n])
+        bas_error(BAS_ERR_FILEOPEN);
+    for (k = 1; k <= BAS_FILES; k++)
+        if (bas_fh[k] && strcmp(bas_fnames[k], s) == 0)
+            bas_error(BAS_ERR_FILEOPEN);
+    bas_cardstate();
+    bas_fh[n] = fopen(s, mode == 0 ? "r" : mode == 1 ? "w" : "a");
+    if (!bas_fh[n])
+        bas_card_error(mode == 0 ? BAS_ERR_NOFILE : BAS_ERR_NODEVICE);
+    strcpy(bas_fnames[n], s);
+    bas_fmode[n] = mode;
+    bas_fcol[n] = 0;
+}
+
+void bas_close(int n)
+{
+    FILE *f;
+    bas_check_fnum(n);
+    f = bas_fh[n];
+    if (!f)
+        return;
+    bas_fh[n] = NULL;
+    if (fclose(f) != 0)
+        bas_card_error(BAS_ERR_DISKFULL);
+}
+
+void bas_close_all(void)
+{
+    int n;
+    for (n = 1; n <= BAS_FILES; n++)
+        bas_close(n);
+}
+
+static int bas_close_quietly(void)
+{
+    int n, failed = 0;
+    for (n = 1; n <= BAS_FILES; n++)
+        if (bas_fh[n]) {
+            if (fclose(bas_fh[n]) != 0)
+                failed = 1;
+            bas_fh[n] = NULL;
+        }
+    return failed;
+}
+
+/* PRINT # and WRITE #: the screen's printing, into the file */
+void bas_fsel_out(int n)
+{
+    bas_opened(n);
+    if (bas_fmode[n] == 0)
+        bas_error(BAS_ERR_FILEMODE);
+    bas_screen_col = bas_col;
+    bas_col = bas_fcol[n];
+    bas_fsel = n;
+}
+
+void bas_fsel_end(void)
+{
+    bas_fcol[bas_fsel] = bas_col;
+    bas_col = bas_screen_col;
+    bas_fsel = 0;
+}
+
+/* INPUT #: the next field (to a comma or line end; a quoted one to its quote), or LINE INPUT #:
+   the next line (cut at 255).  It is left where bas_in_s(0) finds it. */
+void bas_fin(int n, int whole_line)
+{
+    FILE *f = bas_reading(n);
+    int c = fgetc(f), len = 0;
+    if (!whole_line)
+        while (c == ' ' || c == '\t' || c == '\r' || c == '\n')
+            c = fgetc(f);
+    if (c == EOF)
+        bas_error(BAS_ERR_PASTEND);
+    if (!whole_line && c == '"') {
+        for (c = fgetc(f); c != EOF && c != '"'; c = fgetc(f))
+            if (len < 255)
+                bas_line_buf[len++] = c;
+        do
+            c = fgetc(f);
+        while (c == ' ' || c == '\r');
+        if (c != ',' && c != '\n' && c != EOF)
+            ungetc(c, f);
+    } else {
+        while (c != EOF && c != '\n' && (whole_line || c != ',')) {
+            if (len < 255 && c != '\r')
+                bas_line_buf[len++] = c;
+            c = fgetc(f);
+        }
+        if (!whole_line)
+            while (len > 0 && bas_line_buf[len - 1] == ' ')
+                len--;
+    }
+    bas_nfld = 1;
+    bas_fld_start[0] = 0;
+    bas_fld_len[0] = len;
+}
+
+int bas_eof(int n)
+{
+    FILE *f = bas_reading(n);
+    int c = fgetc(f);
+    if (c == EOF)
+        return -1;
+    ungetc(c, f);
+    return 0;
+}
+
+int bas_freefile(void)
+{
+    int n;
+    for (n = 1; n <= BAS_FILES; n++)
+        if (!bas_fh[n])
+            return n;
+    bas_error(BAS_ERR_FILENAME);
+    return 0;
 }
 #endif

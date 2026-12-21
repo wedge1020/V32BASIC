@@ -1,0 +1,9 @@
+free while open 2
+[plain line, with a comma]
+[Ada] 36 -1.5
+[ 1  2  3 ]
+[Bob, Jr.] 7  2.25
+[plain]
+no such file:
+File not found
+Press any key to continue

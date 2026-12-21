@@ -18,7 +18,7 @@ console, `'$TONE` et `SYNTHPLAY` jouent de la musique et des effets V32SYNTH not
 d'un petit fichier `.tone`, et `SAVEDATA` et `LOADDATA` conservent des nombres, des chaînes et des
 tableaux sur la carte mémoire.
 
-Version : `20261219-dev` (un pilote : voir "État" ci-dessous).
+Version : `20261221-dev` (un pilote : voir "État" ci-dessous).
 
 ```sh
 make                                     # bin/V32BASIC

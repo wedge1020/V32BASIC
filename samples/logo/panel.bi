@@ -51,18 +51,18 @@ SUB Emit (a$)
     DO
         room = 80 - LEN(lg$(0))
         IF LEN(r$) < room THEN EXIT DO
-        CALL Put(LEFT$(r$, room), 15)
+        CALL PutText(LEFT$(r$, room), 15)
         CALL NewLine(15)
         r$ = MID$(r$, room + 1)
     LOOP
-    CALL Put(r$, 15)
+    CALL PutText(r$, 15)
 END SUB
 
 SUB EmitLine
     CALL NewLine(15)
 END SUB
 
-SUB Put (a$, c)
+SUB PutText (a$, c)
     IF a$ = "" THEN EXIT SUB
     lg$(0) = lg$(0) + a$
     IF scrn < 2 THEN
@@ -88,7 +88,7 @@ END SUB
 SUB Say (a$, c)
     IF palon THEN palon = 0: CALL RestoreText
     IF lg$(0) <> "" THEN CALL NewLine(15)
-    CALL Put(LEFT$(a$, 80), c)
+    CALL PutText(LEFT$(a$, 80), c)
     CALL NewLine(c)
 END SUB
 

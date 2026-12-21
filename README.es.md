@@ -17,7 +17,7 @@ girados y teñidos, para juegos que borran y dibujan cada fotograma. `SOUNDFILE(
 reproducen música y efectos de V32SYNTH nota a nota a partir de un pequeño archivo `.tone`, y
 `SAVEDATA` y `LOADDATA` guardan números, cadenas y arrays en la tarjeta de memoria.
 
-Versión: `20261219-dev` (un piloto: consulta "Estado" más abajo).
+Versión: `20261221-dev` (un piloto: consulta "Estado" más abajo).
 
 ```sh
 make                                     # bin/V32BASIC

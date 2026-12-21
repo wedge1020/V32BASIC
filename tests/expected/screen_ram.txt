@@ -1,0 +1,12 @@
+box 4  4  0 -1 -1
+ring 2  0
+painted 14  14  2  0
+pset 4  4  0
+xor 0  0
+preset 11
+or 15
+and 4
+border 1  2  0
+palette keeps the attribute 4
+cls 0
+Press any key to continue

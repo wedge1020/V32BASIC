@@ -1,0 +1,24 @@
+'$ARROWKEYS: 'V32DOS'
+' numbered CASE lines, STICK and STRIG, INPUT$, INKEY$ arrows, SOUND, PLAY, SYNTHVOICEVOLUME
+'$TONE: 'tone/test.tone'
+10 X = 2
+20 SELECT CASE X
+30 CASE 1
+40   PRINT "one"
+50 CASE 2
+60   PRINT "two"
+70 END SELECT
+a$ = INPUT$(3)
+PRINT "input$: "; a$
+DO
+    k$ = INKEY$
+LOOP WHILE k$ = ""
+PRINT "arrow"; LEN(k$); ASC(k$)
+SYNTHVOICEVOLUME 1, 8
+t = TIMER
+SOUND 440, 9
+PLAY "MB T200 L8 O3 CDEFG"
+PLAY "MF L16 >C<"
+PRINT "played"
+PRINT "stick"; STICK(0); STICK(1); STRIG(1)
+END

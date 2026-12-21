@@ -2,6 +2,27 @@
 
 Newest first. The version string is `V32BASIC_VERSION` in `inc/V32BASIC.h` (`V32BASIC --version`).
 
+## 2026-12-21 (version `20261221-dev`; V32DOS BASIC parity: screen, sound, files)
+
+The statements of the V32DOS BASIC interpreter that the translator lacked. Its `GORILLA.BAS`,
+`NIBBLES.BAS` and `SHAKEOUT.BAS` translate and run unchanged.
+
+- Screen: `POINT`, `PAINT`, `GET`, `PUT` (`XOR`, `PSET`, `PRESET`, `OR`, `AND`), `PALETTE`, and
+  `CIRCLE` with start, end and aspect. A program that uses `POINT`, `PAINT`, `GET`, `PUT` or
+  `PALETTE` keeps a copy of the screen in RAM; others draw as before.
+- Sound: `PLAY` and `SOUND` (square wave, SPU channel 3). The translator writes
+  `v32basic_tone.wav` beside the program; it is a cartridge sound like any other.
+- Files on the memory card: `OPEN`, `CLOSE`, `PRINT #`, `WRITE`, `INPUT #`, `LINE INPUT #`,
+  `EOF`, `FREEFILE`, `INPUT$`.
+- `STICK`, `STRIG`, `SYNTHVOICEVOLUME voice, level`, and `'$ARROWKEYS: 'V32DOS'` (arrows in
+  `INKEY$` as `CHR$(28)` to `CHR$(31)`).
+- Fix: a numbered line holding the first `CASE` or `END SELECT` after `SELECT CASE` is accepted.
+- Fix: a QBasic function that is not supported (`LOF`, `DATE$`, ...) is a translation error. It
+  was taken for a new variable and compiled silently.
+- New reserved words, as in QBasic: `OPEN`, `CLOSE`, `WRITE`, `PALETTE`, `PAINT`, `GET`, `PUT`,
+  `PLAY`, `SOUND`, and `SYNTHVOICEVOLUME`. A program that used one as a name must rename it; the
+  V32LOGO sample's `SUB Put` is now `PutText`.
+
 ## 2026-12-19 (version `20261219-dev`; V32SYNTH: bracket fix, soft waves)
 
 - Fix (V32SYNTH): a bracket ends an instrument's name. `[c @maj]2 d` and `@maj[c]2` were written out as `@majd` and `@majc` and refused as unknown instruments.

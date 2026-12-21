@@ -1,4 +1,4 @@
-.TH V32BASIC 1 "December 19, 2026" "V32BASIC 20261219-dev" "V32BASIC Manual"
+.TH V32BASIC 1 "December 21, 2026" "V32BASIC 20261221-dev" "V32BASIC Manual"
 .SH NAME
 V32BASIC \- a QBasic-style BASIC for the Vircon32 console, translated to C
 .SH SYNOPSIS
@@ -36,6 +36,10 @@ SAVEDATA and LOADDATA keep numbers, strings and arrays in files on the memory ca
 (KILL, FILEEXISTS, CARDSTATE, CARDFREE and CARDFILE$ too), signed with the \(aq$SAVEID: name.
 VIEW PRINT sets the scrolling text window (CLS 2 clears it), and \(aq$PADKEYS: \(aqOFF\(aq stops
 gamepad 0 from typing arrows, Enter, Esc and space into INKEY$.
+PLAY and SOUND, POINT, PAINT, GET, PUT, PALETTE and sequential files on the memory
+card (OPEN, PRINT #, WRITE, INPUT #) work as in QBasic;
+.I docs/USAGE.md
+says where they differ.
 SELECT CASE on an integer with four or more constant CASEs is a C switch (a jump table).
 See
 .I docs/USAGE.md

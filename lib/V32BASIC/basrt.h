@@ -82,6 +82,8 @@ enum {
     BAS_ERR_STACK = 28,         /* Out of stack space (GOSUB too deep) */
     BAS_ERR_FILENAME = 52,      /* Bad file name or number */
     BAS_ERR_NOFILE = 53,        /* File not found */
+    BAS_ERR_FILEMODE = 54,      /* Bad file mode */
+    BAS_ERR_FILEOPEN = 55,      /* File already open */
     BAS_ERR_DISKFULL = 61,      /* Disk full */
     BAS_ERR_PASTEND = 62,       /* Input past end of file */
     BAS_ERR_NODEVICE = 68,      /* Device unavailable */
@@ -243,5 +245,35 @@ void bas_load_end(void);
 float bas_read_n(void);
 bstr bas_read_s(void);
 void bas_restore(int index);
+
+/* PALETTE, PAINT, GET, PUT, POINT and CIRCLE's arcs (BAS_USE_SHADOW keeps the screen in RAM) */
+void bas_arc(int x, int y, int r, int hc, int c, int hs, float a0, int he, float a1, int ha, float aspect);
+void bas_palette(int has, int attr, int color);
+void bas_paint(int x, int y, int hc, int c, int hb, int border);
+void bas_get(int x1, int y1, int x2, int y2, bas_arr *a);
+void bas_put(int x, int y, bas_arr *a, int action);
+int  bas_point(int x, int y);
+
+/* PLAY and SOUND (BAS_USE_PLAY) */
+void bas_play(bstr music);
+void bas_sound(float hz, float ticks);
+
+/* files on the memory card (BAS_USE_FILES) */
+void bas_open(bstr name, int mode, int n);
+void bas_close(int n);
+void bas_close_all(void);
+void bas_fsel_out(int n);
+void bas_fsel_end(void);
+void bas_fin(int n, int whole_line);
+int  bas_eof(int n);
+int  bas_freefile(void);
+bstr bas_inputs(int n, int file);
+void bas_wstr(bstr s);
+void bas_wnum(bstr s);
+void bas_wsep(void);
+
+/* QBasic's joystick, from the d-pad and the A and B buttons */
+int  bas_stick(int n);
+int  bas_strig(int n);
 
 #endif

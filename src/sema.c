@@ -81,8 +81,28 @@ const Builtin builtins[] = {
     {"CARDFILE", '$', TY_STR, "i",   "bas_cardfile"},
     {"TONE",    0,   TY_INT,  "*",   ""},
     {"SYNTHPLAYING", 0, TY_INT, "I", "bas_synthplaying"},
+    {"POINT",   0,   TY_INT,  "ii",  "bas_point"},
+    {"STICK",   0,   TY_INT,  "i",   "bas_stick"},
+    {"STRIG",   0,   TY_INT,  "i",   "bas_strig"},
+    {"INPUT",   '$', TY_STR,  "iI",  "bas_inputs"},
+    {"EOF",     0,   TY_INT,  "i",   "bas_eof"},
+    {"FREEFILE", 0,  TY_INT,  "",    "bas_freefile"},
     {NULL, 0, 0, NULL, NULL}
 };
+
+/* QBasic functions that are not here: without this they would silently become arrays */
+static void refuse_qbasic_function(const char *name, int suffix, int line)
+{
+    static const char *const missing[] = {"LOF", "LOC", "SEEK", "FILEATTR", "CVI", "CVL", "CVS", "CVD", "MKI$",
+        "MKL$", "MKS$", "MKD$", "DATE$", "TIME$", "ENVIRON$", "COMMAND$", "FRE", "ERR", "ERL", "ERDEV", "ERDEV$",
+        "IOCTL$", "LPOS", "PEN", "PMAP", "INP", "PLAY", "VARSEG", "VARPTR$", "VIEW", "WINDOW", "SCREEN", NULL};
+    char full[64];
+    int i;
+    snprintf(full, sizeof full, "%s%s", name, suffix == '$' ? "$" : "");
+    for (i = 0; missing[i]; i++)
+        if (strcmp(full, missing[i]) == 0)
+            error_at(line, "the QBasic function %s is not supported", full);
+}
 
 int find_builtin(const char *name, int suffix)
 {
@@ -398,6 +418,13 @@ static void check_builtin(Expr *e, int bi)
     if (strcmp(b->name, "FILEEXISTS") == 0 || strcmp(b->name, "CARDSTATE") == 0 ||
         strcmp(b->name, "CARDFREE") == 0 || strcmp(b->name, "CARDFILE") == 0)
         G->uses_card = 1;
+    if (strcmp(b->name, "POINT") == 0)
+        G->uses_shadow = 1;
+    if (strcmp(b->name, "STRIG") == 0)
+        G->uses_strig = 1;
+    if (strcmp(b->name, "EOF") == 0 || strcmp(b->name, "FREEFILE") == 0 ||
+        (strcmp(b->name, "INPUT") == 0 && e->args.n == 2))
+        G->uses_files = G->uses_card = 1;
     if ((strcmp(b->name, "TONE") == 0 || strcmp(b->name, "SYNTHPLAYING") == 0) && !G->synth_line)
         G->synth_line = e->line;
     for (i = 0; i < e->args.n; i++)
@@ -623,6 +650,7 @@ static void check(Expr *e)
             e->ty = ty_of(TY_SNG);
             return;
         }
+        refuse_qbasic_function(e->text, e->suffix, e->line);
         s = implicit_var(e->text, e->suffix, e->line);
         e->sym = s;
         e->ty = s->ty;
@@ -656,6 +684,7 @@ static void check(Expr *e)
             return;
         }
         /* an array never DIM'd: QBasic makes it with 11 elements per dimension (0 to 10) */
+        refuse_qbasic_function(e->text, e->suffix, e->line);
         s = new_sym(SY_ARRAY, e->text, default_type(e->text, e->suffix), cur == G->main, e->line);
         s->ndims = e->args.n;
         check_apply_array(e, s);
@@ -982,6 +1011,10 @@ static void check_stmt(Stmt *s)
         }
         return;
     case S_PRINT:
+        if (s->d) {
+            s->d = num_arg(s->d, TY_INT);
+            G->uses_files = G->uses_card = 1;
+        }
         if (s->c) {
             check(s->c);
             want_str(s->c);
@@ -1003,6 +1036,10 @@ static void check_stmt(Stmt *s)
     case S_INPUT:
     case S_LINEINPUT:
     case S_READ:
+        if (s->d) {
+            s->d = num_arg(s->d, TY_INT);
+            G->uses_files = G->uses_card = 1;
+        }
         for (i = 0; i < s->items.n; i++) {
             Expr *e = s->items.v[i];
             check_lvalue(e);
@@ -1125,9 +1162,13 @@ static void check_stmt(Stmt *s)
     case S_VIEWPRINT:
     case S_RANDOMIZE:
     case S_SLEEP:
+    case S_PALETTE:
+    case S_PAINT:
+        if (s->kind == S_PALETTE || s->kind == S_PAINT)
+            G->uses_shadow = 1;
+        /* fall through */
     case S_PSET:
     case S_LINE:
-    case S_CIRCLE:
     case S_SCREEN: {
         Expr **es[4];
         int k;
@@ -1148,6 +1189,72 @@ static void check_stmt(Stmt *s)
         }
         return;
     }
+    case S_CIRCLE:
+        s->a = num_arg(s->a, TY_INT);
+        s->b = num_arg(s->b, TY_INT);
+        s->c = num_arg(s->c, TY_INT);
+        if (s->d)
+            s->d = num_arg(s->d, TY_INT);
+        for (i = 0; i < s->items.n; i++)
+            if (s->items.v[i])
+                s->items.v[i] = num_arg(s->items.v[i], TY_SNG);
+        return;
+    case S_GET:
+    case S_PUT: {
+        Expr *a = s->items.n ? s->items.v[0] : NULL;
+        Sym *y = NULL;
+        G->uses_shadow = 1;
+        s->a = num_arg(s->a, TY_INT);
+        s->b = num_arg(s->b, TY_INT);
+        if (s->kind == S_GET) {
+            s->c = num_arg(s->c, TY_INT);
+            s->d = num_arg(s->d, TY_INT);
+        }
+        if (a && (a->kind == E_NAME || (a->kind == E_APPLY && a->noargs)))
+            y = lookup(a->text, a->suffix, 1);
+        if (!y || (y->ty.k != TY_INT && y->ty.k != TY_SNG)) {
+            error_at(s->line, "%s needs a DIM'd numeric array, written name or name()",
+                     s->kind == S_GET ? "GET" : "PUT");
+            return;
+        }
+        a->sym = y;
+        a->ty = y->ty;
+        return;
+    }
+    case S_PLAY:
+        check(s->a);
+        want_str(s->a);
+        G->uses_play = 1;
+        return;
+    case S_SOUND:
+        s->a = num_arg(s->a, TY_SNG);
+        s->b = num_arg(s->b, TY_SNG);
+        G->uses_play = 1;
+        return;
+    case S_OPEN:
+        check(s->a);
+        want_str(s->a);
+        if (s->b)
+            s->b = num_arg(s->b, TY_INT);
+        G->uses_files = G->uses_card = 1;
+        return;
+    case S_CLOSE:
+        for (i = 0; i < s->items.n; i++)
+            s->items.v[i] = num_arg(s->items.v[i], TY_INT);
+        G->uses_files = G->uses_card = 1;
+        return;
+    case S_WRITE:
+        if (s->d) {
+            s->d = num_arg(s->d, TY_INT);
+            G->uses_files = G->uses_card = 1;
+        }
+        for (i = 0; i < s->items.n; i++) {
+            Expr *e = s->items.v[i];
+            check(e);
+            if (e->ty.k == TY_REC)
+                error_at(s->line, "a TYPE cannot be written");
+        }
+        return;
     case S_MIDSET:
         if (s->a->kind != E_NAME && s->a->kind != E_APPLY && s->a->kind != E_FIELD) {
             error_at(s->line, "MID$ statement: the first argument must be a string variable");
@@ -1216,6 +1323,11 @@ static void check_stmt(Stmt *s)
             G->synth_line = s->line;
         if (s->a)
             s->a = num_arg(s->a, TY_INT);
+        if (s->ival == 5) {     /* SYNTHVOICEVOLUME voice, level */
+            if (s->b)
+                s->b = num_arg(s->b, TY_INT);
+            return;
+        }
         if (s->b) {         /* SYNTHVOLUME level, group */
             s->b = num_arg(s->b, TY_INT);
             if (s->b->kind == E_INT && s->b->ival != 1 && s->b->ival != 2)
@@ -1500,6 +1612,36 @@ static void load_tones(Program *p)
     }
 }
 
+/* PLAY and SOUND: one looped square wave (32 samples a cycle, 41 cycles, 44100 Hz stereo), played at the
+   note's speed; written beside the program and listed as a cartridge sound */
+static void add_play_tone(Program *p)
+{
+    enum { N = 32 * 41 };
+    static const unsigned char head[44] = {'R','I','F','F', 0xA4,0x14,0,0, 'W','A','V','E', 'f','m','t',' ',
+        16,0,0,0, 1,0, 2,0, 0x44,0xAC,0,0, 0x10,0xB1,2,0, 4,0, 16,0, 'd','a','t','a', 0x80,0x14,0,0};
+    const char *name = "v32basic_tone.wav";
+    char *path = g_src_dir ? xprintf("%s/%s", g_src_dir, name) : xstrdup(name);
+    FILE *f = fopen(path, "wb");
+    int i, k, ok = f != NULL;
+    if (f) {
+        ok = fwrite(head, 1, sizeof head, f) == sizeof head;
+        for (i = 0; i < N; i++)
+            for (k = 0; k < 2; k++) {
+                int v = (i % 32) < 16 ? 9000 : -9000;
+                fputc(v & 255, f);
+                fputc((v >> 8) & 255, f);
+            }
+        ok = fclose(f) == 0 && ok;
+    }
+    if (!ok)
+        fatal("cannot write %s", path);
+    free(path);
+    for (k = 0; k < p->sounds.n; k++)
+        if (strcmp(p->sounds.v[k], name) == 0)
+            return;
+    vec_push(&p->sounds, xstrdup(name));
+}
+
 void sema_program(Program *p)
 {
     int i;
@@ -1530,6 +1672,8 @@ void sema_program(Program *p)
     check_proc(p->main);
     for (i = 0; i < p->procs.n; i++)
         check_proc(p->procs.v[i]);
+    if (p->uses_play)
+        add_play_tone(p);
     if (p->synth_line && !p->tones.n && !meta_tones.n)
         error_at(p->synth_line, "the synth needs a tone file: add '$TONE: 'music.tone' to the program");
 }

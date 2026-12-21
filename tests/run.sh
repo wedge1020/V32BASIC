@@ -39,7 +39,7 @@ if [ -n "$missing" ]; then
     for f in "$top"/samples/*.bas "$here"/*.bas; do
         n=$(basename "$f" .bas)
         case $n in compile_errors|include_errors|include_meta_errors|meta_errors|type_errors|\
-                   synth_errors|synth_syntax|synth_notone|view_errors|view_type_errors) continue ;; esac
+                   synth_errors|synth_syntax|synth_notone|view_errors|view_type_errors|newstmt_errors) continue ;; esac
         if "$basic" "$f" -o "$out/$n.c" >"$out/$n.log" 2>&1; then pass=$((pass + 1))
         else fail=$((fail + 1)); echo "FAIL $n (translation)"; sed 's/^/    /' "$out/$n.log"; fi
     done
@@ -375,6 +375,37 @@ check view_errors
 echo "exit $?" >>"$out/view_type_errors.txt"
 unhere "$out/view_type_errors.txt"
 check view_type_errors
+
+# the screen kept in RAM: POINT, PAINT, GET, PUT, PALETTE
+run screen_ram "$here/screen_ram.bas" 600
+# error: a file opened FOR OUTPUT cannot be read
+python3 -I "$here/mkcart.py" --blank-card "$out/newfiles.memc"
+if "$basic" "$here/filemode.bas" -o "$out/filemode.vbin" >"$out/filemode.txt" 2>&1 &&
+    python3 -I "$here/mkcart.py" "$out/filemode.vbin" "$out/filemode.v32"; then
+    "$V32SIM" -r -q --fast --max-frames=60 --console -M "$out/newfiles.memc" "$out/filemode.v32" >"$out/filemode.txt" 2>&1
+fi
+check filemode
+# sequential files on a blank card
+python3 -I "$here/mkcart.py" --blank-card "$out/newfiles.memc"
+if "$basic" "$here/files.bas" -o "$out/files.vbin" >"$out/files.txt" 2>&1 &&
+    python3 -I "$here/mkcart.py" "$out/files.vbin" "$out/files.v32"; then
+    "$V32SIM" -r -q --fast --max-frames=60 --console -M "$out/newfiles.memc" "$out/files.v32" >"$out/files.txt" 2>&1
+fi
+check files
+# numbered CASE, INPUT$, the DOS arrows, STICK, STRIG, SOUND, PLAY (on SPU channel 3)
+if "$basic" "$here/newstmts.bas" -o "$out/newstmts.vbin" >"$out/newstmts.txt" 2>&1 &&
+    python3 -I "$here/mkcart.py" "$out/newstmts.vbin" "$out/newstmts.v32" "$here/tone/v32synth_nestri.wav" \
+        "$here/tone/v32synth_square.wav" "$here/tone/v32synth_pulse25.wav" "$here/v32basic_tone.wav"; then
+    "$V32SIM" -r -q --fast --max-frames=600 --console --v32kbd=1 --kbd-sync --kbd-input="$here/kbd/newstmts.keys" \
+        --spu-trace="$out/newstmts.trace" "$out/newstmts.v32" >"$out/newstmts.txt" 2>&1
+    "$V32SIM" --trace-dump="$out/newstmts.trace" | grep -c 'SPU_ChannelSpeed' | sed 's/^/notes and volume: speed writes /' >>"$out/newstmts.txt"
+fi
+check newstmts
+
+"$basic" "$here/newstmt_errors.bas" -o "$out/newstmt_errors.c" >"$out/newstmt_errors.txt" 2>&1
+echo "exit $?" >>"$out/newstmt_errors.txt"
+unhere "$out/newstmt_errors.txt"
+check newstmt_errors
 
 # the C alone, then by hand through v32cc (what the docs show)
 "$basic" "$top/samples/classic.bas" -o "$out/classic_by_hand.c" &&

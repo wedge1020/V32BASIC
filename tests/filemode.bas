@@ -1,0 +1,4 @@
+OPEN "A" FOR OUTPUT AS #1
+PRINT "out"
+INPUT #1, x
+END
