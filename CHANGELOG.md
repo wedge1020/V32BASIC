@@ -7,6 +7,8 @@ Newest first. The version string is `V32BASIC_VERSION` in `inc/V32BASIC.h` (`V32
 The statements of the V32DOS BASIC interpreter that the translator lacked. Its `GORILLA.BAS`,
 `NIBBLES.BAS` and `SHAKEOUT.BAS` translate and run unchanged.
 
+- The RAM copy of the screen is cleared and filled with `memset`, not a pixel at a time: a program
+  such as `GORILLA.BAS` no longer sits on a black screen at 100% CPU for about two seconds at the start.
 - Screen: `POINT`, `PAINT`, `GET`, `PUT` (`XOR`, `PSET`, `PRESET`, `OR`, `AND`), `PALETTE`, and
   `CIRCLE` with start, end and aspect. A program that uses `POINT`, `PAINT`, `GET`, `PUT` or
   `PALETTE` keeps a copy of the screen in RAM; others draw as before.

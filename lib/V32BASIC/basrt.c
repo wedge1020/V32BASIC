@@ -2224,7 +2224,7 @@ static void g_plot(int x, int y, int a)
 /* a filled rectangle: corners in any order, clipped */
 static void g_fill(int x1, int y1, int x2, int y2, int a)
 {
-    int t, x, y;
+    int t, y;
     if (x1 > x2)
         t = x1, x1 = x2, x2 = t;
     if (y1 > y2)
@@ -2241,8 +2241,7 @@ static void g_fill(int x1, int y1, int x2, int y2, int a)
         y2 = g_h - 1;
     g_run_flush();
     for (y = y1; y <= y2; y++)
-        for (x = x1; x <= x2; x++)
-            g_fb[y * g_w + x] = a;
+        memset(g_fb + y * g_w + x1, a, x2 - x1 + 1);
     g_note(a, y1, y2);
     g_show(x1, y1, x2 - x1 + 1, y2 - y1 + 1, a);
 }
@@ -2276,7 +2275,7 @@ static void g_bres(int x1, int y1, int x2, int y2, int a)
 
 static void g_cls_rows(int top, int bottom)
 {
-    int i, y1 = 0, y2 = g_h - 1;
+    int y1 = 0, y2 = g_h - 1;
     if (!g_fb)
         return;
     g_rn = 0;
@@ -2291,8 +2290,8 @@ static void g_cls_rows(int top, int bottom)
         if (y2 >= g_h)
             y2 = g_h - 1;
     }
-    for (i = y1 * g_w; i < (y2 + 1) * g_w; i++)
-        g_fb[i] = bas_bg;
+    if (y2 >= y1)                       /* memset: one word a cycle */
+        memset(g_fb + y1 * g_w, bas_bg, (y2 - y1 + 1) * g_w);
     if (top >= 0)
         g_note(bas_bg, y1, y2);
 }
@@ -2383,9 +2382,8 @@ static void g_screen(int w, int h)
     g_h = h;
     g_rn = 0;
     g_palette_reset();
-    g_cls_rows(-1, -1);
     bas_scr_text = 1;
-    bas_cls(0);
+    bas_cls(0);                 /* clears the RAM copy too */
 }
 
 /* PALETTE attribute, color: everything drawn in the attribute changes colour at once.  The colour

@@ -16,7 +16,7 @@ play cartridge sounds on the console's 16 channels, `'$TONE` and `SYNTHPLAY` pla
 and effects note by note from a small `.tone` file, and `SAVEDATA` and `LOADDATA` keep numbers,
 strings and arrays on the memory card.
 
-Version: `20261221-dev` (a pilot: see "Status" below).
+Version: `20261222-dev` (a pilot: see "Status" below).
 
 ```sh
 make                                     # bin/V32BASIC
