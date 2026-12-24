@@ -134,6 +134,12 @@ static char *array_elem(Expr *e)
     int i, n = e->args.n;
     const char *t = ctype(s->ty);
     char *arr = var_ref(s);
+    if (s->kind == SY_MAP) {         /* v32cc's array in ROM; row and column from 0 */
+        char *row = ce(e->args.v[0]), *col = ce(e->args.v[1]);
+        if (O->bounds_check)
+            return xprintf("%s[bas_mapix(%s, %d)][bas_mapix(%s, %d)]", arr, row, s->map->height, col, s->map->width);
+        return xprintf("%s[%s][%s]", arr, row, col);
+    }
     if (O->bounds_check) {
         if (n == 1)
             buf_printf(&b, "BAS_E1(%s, %s, %s)", t, arr, ce(e->args.v[0]));
@@ -169,7 +175,7 @@ static char *place_of(Expr *a, Type t)
         return NULL;
     if (a->kind == E_NAME && a->sym && a->sym->kind != SY_CONST)
         return xprintf("&%s", ce(a));
-    if (a->kind == E_APPLY && a->sym)
+    if (a->kind == E_APPLY && a->sym && a->sym->kind != SY_MAP)     /* a tile goes by value: it is in ROM */
         return xprintf("&%s", ce(a));
     if (a->kind == E_FIELD)
         return xprintf("&%s", ce(a));
@@ -1571,6 +1577,13 @@ void emit_program(Program *p, FILE *f, EmitOpts *o)
         fprintf(out, "#title \"%s\"\n", meta_title);
     if (meta_version)
         fprintf(out, "#version %s\n", meta_version);
+    for (i = 0; i < p->maps.n; i++) {
+        TileMap *m = p->maps.v[i];
+        fprintf(out, "#tilemap BAS_MAP%d %s", i, c_string(m->path, (int)strlen(m->path)));
+        if (m->layer)
+            fprintf(out, " %s", c_string(m->layer, (int)strlen(m->layer)));
+        fputc('\n', out);
+    }
     for (i = 0; i < p->textures.n; i++)
         fprintf(out, "#texture BAS_TEX%d \"%s\"\n", i, (char *)p->textures.v[i]);
     for (i = 0; i < p->sounds.n; i++)

@@ -65,7 +65,7 @@ else
 endif
 SYSPREFIX = $(if $(PREFIX),$(PREFIX),/usr/local)
 
-SRCS = src/util.c src/lex.c src/parse.c src/sema.c src/emit.c src/scripts.c src/main.c src/v32synth.c
+SRCS = src/util.c src/lex.c src/parse.c src/sema.c src/tmx.c src/emit.c src/scripts.c src/main.c src/v32synth.c
 OBJS = $(SRCS:src/%.c=$(BUILD)/%.o)
 RUNTIME = lib/$(PROJ)/basrt.h lib/$(PROJ)/basrt.c
 DOCS    = README.md CHANGELOG.md LICENSE docs/USAGE.md
@@ -84,7 +84,7 @@ PYTHON ?= python3
 
 all: $(BIN)
 
-$(BUILD)/%.o: src/%.c inc/$(PROJ).h inc/v32synth.h
+$(BUILD)/%.o: src/%.c inc/$(PROJ).h inc/v32synth.h inc/tmx.h
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) -Iinc -c $< -o $@
 

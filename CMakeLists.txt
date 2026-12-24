@@ -94,7 +94,7 @@ set(V32B_LIBDIR "${V32B_TOOLS_ROOT}/include/V32BASIC")
 set(V32B_DOCDIR "${V32B_TOOLS_ROOT}/docs/V32BASIC")
 
 add_executable(V32BASIC
-    src/util.c src/lex.c src/parse.c src/sema.c src/emit.c src/scripts.c src/main.c src/v32synth.c)
+    src/util.c src/lex.c src/parse.c src/sema.c src/tmx.c src/emit.c src/scripts.c src/main.c src/v32synth.c)
 set_target_properties(V32BASIC PROPERTIES
     C_STANDARD 99 C_STANDARD_REQUIRED ON C_EXTENSIONS ON)
 target_include_directories(V32BASIC PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/inc")

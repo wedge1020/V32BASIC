@@ -1,0 +1,12 @@
+tilemap_use_errors.bas:2: warning: TILEMAP "maps/level.tmx": flip marks dropped; 1 tiles
+tilemap_use_errors.bas:4: error: GROUND is a TILEMAP: it can be read, not assigned
+tilemap_use_errors.bas:5: error: GROUND is a TILEMAP: it can be read, not assigned
+tilemap_use_errors.bas:5: error: SWAP needs two variables of the same type
+tilemap_use_errors.bas:6: error: GROUND is a TILEMAP: it can be read, not assigned
+tilemap_use_errors.bas:7: error: GROUND_WIDTH is a constant
+tilemap_use_errors.bas:8: error: GROUND has 2 dimensions, not 1
+tilemap_use_errors.bas:9: error: UBOUND: GROUND is a TILEMAP, not an array; read it as GROUND(row, column)
+tilemap_use_errors.bas:10: error: ERASE: GROUND is a TILEMAP, not an array; read it as GROUND(row, column)
+tilemap_use_errors.bas:11: error: DIM: GROUND is a TILEMAP, not an array; read it as GROUND(row, column)
+tilemap_use_errors.bas:12: error: WHOLE: GROUND is a TILEMAP, not an array; read it as GROUND(row, column)
+exit 1

@@ -635,6 +635,14 @@ int bas_ubound(bas_arr *a, int d)
    is not dimensioned (n[0] is 0 then, after ERASE or before REDIM) are checked here. A subscript
    below the lower bound becomes a huge unsigned number, so one comparison per dimension does both
    ends. */
+/* a row or a column of a TILEMAP, from 0; its size is a constant */
+int bas_mapix(int i, int n)
+{
+    if ((unsigned)i >= (unsigned)n)
+        bas_error(BAS_ERR_SUBSCRIPT);
+    return i;
+}
+
 int bas_ix1(bas_arr *a, int i)
 {
     i -= a->lo[0];

@@ -12,12 +12,13 @@ conservan), con el mando 0 y el teclado en pantalla como alternativas; `VIEW PRI
 ventana de texto con desplazamiento.
 `PEEK`, `POKE`, `VARPTR` y `ASM` acceden directamente al hardware. `TEXTURE("file.png")` pone una
 imagen en el cartucho, y `SPRITEDEF` y `SPRITE` dibujan fragmentos de ella, escalados, reflejados,
-girados y teñidos, para juegos que borran y dibujan cada fotograma. `SOUNDFILE("file.wav")` y
+girados y teñidos, para juegos que borran y dibujan cada fotograma. `TILEMAP` lee un mapa dibujado
+en Tiled (`.tmx`) como `nombre(fila, columna)`, desde la ROM. `SOUNDFILE("file.wav")` y
 `PLAYSOUND` reproducen sonidos del cartucho en los 16 canales de la consola, `'$TONE` y `SYNTHPLAY`
 reproducen música y efectos de V32SYNTH nota a nota a partir de un pequeño archivo `.tone`, y
 `SAVEDATA` y `LOADDATA` guardan números, cadenas y arrays en la tarjeta de memoria.
 
-Versión: `20261222-dev` (un piloto: consulta "Estado" más abajo).
+Versión: `20261224-dev` (un piloto: consulta "Estado" más abajo).
 
 ```sh
 make                                     # bin/V32BASIC
@@ -132,14 +133,14 @@ variables `STATIC` y `SUB ... STATIC`, cadenas de longitud fija (`STRING * n`), 
 ## Estructura
 
 ```
-src/            lex.c parse.c sema.c emit.c main.c util.c   (the translator, C99)
+src/            lex.c parse.c sema.c emit.c main.c util.c tmx.c (the translator, C99)
 inc/V32BASIC.h  shared declarations
 lib/V32BASIC/   basrt.h basrt.c                             (the run time, compiled by v32cc)
 samples/        classic.bas (numbered listing), guess.bas (+ guess.keys), shapes.bas (graphics),
                 sprites.bas (+ gfx/sheet.png: textures, sprites and a frame loop),
                 catch.bas (+ sfx/*.wav: sounds, and the best score on the memory card),
                 logo/ (V32LOGO: turtle graphics after LogoWriter, for a v32kbd keyboard or the gamepad)
-tests/          run.sh, feature tests, expected screens, gfx/, sfx/,
+tests/          run.sh, feature tests, expected screens, gfx/, sfx/, maps/,
                 mkcart.py (vbin + PNGs + WAVs -> cartridge; --blank-card for v32sim -M)
 tests/mancheck.sh, tests/package_test.sh   lint the manual page; test an unpacked release zip
 docs/USAGE.md   the dialect (USAGE.es.md, USAGE.fr.md: Spanish, French)

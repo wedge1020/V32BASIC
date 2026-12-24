@@ -1,5 +1,5 @@
 '\" -*- coding: UTF-8 -*-
-.TH V32BASIC 1 "22 de diciembre de 2026" "V32BASIC 20261222-dev" "Manual de V32BASIC"
+.TH V32BASIC 1 "24 de diciembre de 2026" "V32BASIC 20261224-dev" "Manual de V32BASIC"
 .SH NOMBRE
 V32BASIC \- un BASIC al estilo de QBasic para la consola Vircon32, traducido a C
 .SH SINOPSIS
@@ -27,6 +27,9 @@ PEEK, POKE, VARPTR y SADD trabajan con palabras de 32 bits, y la sentencia ASM
 escribe un bloque asm de v32cc (una instrucción entre comillas por cadena, {n%} para una variable).
 TEXTURE("file.png") añade una textura al cartucho; SPRITEDEF recorta sprites de ella y
 SPRITE los dibuja, escalados, reflejados, girados o teñidos (RGB y RGBA crean colores).
+TILEMAP nombre, "nivel.tmx" [, "capa"] pone en la ROM una capa de un mapa de Tiled, que se
+lee como nombre(fila, columna), con nombre_WIDTH, nombre_HEIGHT, nombre_TILE_WIDTH y
+nombre_TILE_HEIGHT.
 SOUNDFILE("file.wav") añade un sonido al cartucho para PLAYSOUND, STOPSOUND, PAUSESOUND,
 RESUMESOUND, SOUNDVOLUME y SOUNDSPEED en los 16 canales de la consola.
 \(aq$TONE: \(aqfile.tone\(aq añade un archivo de tonos de V32SYNTH: TONE("name") entrega sus canciones,

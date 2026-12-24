@@ -1,0 +1,5 @@
+tilemap_errors.bas:2: warning: TILEMAP "maps/level.tmx": flip marks dropped; 1 tiles
+tilemap_errors.bas:3: error: TILEMAP: cannot open "maps/nosuch.tmx"
+tilemap_errors.bas:4: error: TILEMAP: "maps/level.tmx" has no layer "sky"; it has "ground", "walls"
+tilemap_errors.bas:5: error: TILEMAP GROUND: the name is taken already
+exit 1

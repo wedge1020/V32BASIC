@@ -39,7 +39,7 @@ if [ -n "$missing" ]; then
     for f in "$top"/samples/*.bas "$here"/*.bas; do
         n=$(basename "$f" .bas)
         case $n in compile_errors|include_errors|include_meta_errors|meta_errors|type_errors|\
-                   synth_errors|synth_syntax|synth_notone|view_errors|view_type_errors|newstmt_errors) continue ;; esac
+                   synth_errors|synth_syntax|synth_notone|view_errors|view_type_errors|newstmt_errors|tilemap_errors|tilemap_syntax|tilemap_use_errors) continue ;; esac
         if "$basic" "$f" -o "$out/$n.c" >"$out/$n.log" 2>&1; then pass=$((pass + 1))
         else fail=$((fail + 1)); echo "FAIL $n (translation)"; sed 's/^/    /' "$out/$n.log"; fi
     done
@@ -95,6 +95,14 @@ run data_read "$here/data_read.bas" 100
 run subscript_erased "$here/subscript_erased.bas" 100
 run subscript_2d "$here/subscript_2d.bas" 100
 run include   "$here/include.bas"        100
+# TILEMAP: the sums of the layers in the cartridge; the same from another folder's .c, and unchecked
+run tilemap   "$here/tilemap.bas"         60
+mkdir -p "$out/nocheck"
+if "$basic" "$here/tilemap.bas" --no-bounds-check -o "$out/nocheck/tilemap.vbin" >"$out/tilemap_nocheck.txt" 2>&1 &&
+    python3 -I "$here/mkcart.py" "$out/nocheck/tilemap.vbin" "$out/tilemap_nocheck.v32"; then
+    "$V32SIM" -r -q --fast --max-frames=60 --console "$out/tilemap_nocheck.v32" >"$out/tilemap_nocheck.txt" 2>&1
+fi
+check tilemap_nocheck
 
 # sprites: a texture in the cartridge; the screen, then the draws of each sprite (texture:region)
 if "$basic" "$here/sprites.bas" -o "$out/sprites.vbin" --rom-xml="$out/sprites.xml" --no-build-scripts >"$out/sprites.txt" 2>&1 &&
@@ -406,6 +414,13 @@ check newstmts
 echo "exit $?" >>"$out/newstmt_errors.txt"
 unhere "$out/newstmt_errors.txt"
 check newstmt_errors
+
+for n in tilemap_errors tilemap_syntax tilemap_use_errors; do
+    "$basic" "$here/$n.bas" -o "$out/$n.c" >"$out/$n.txt" 2>&1
+    echo "exit $?" >>"$out/$n.txt"
+    unhere "$out/$n.txt" g
+    check $n
+done
 
 # the C alone, then by hand through v32cc (what the docs show)
 "$basic" "$top/samples/classic.bas" -o "$out/classic_by_hand.c" &&

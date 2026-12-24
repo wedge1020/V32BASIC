@@ -11,12 +11,13 @@ command (in capitals, like MEDIAtoVIRCON), turns a `.bas` program into C, and v3
 keyboard as fallbacks; `VIEW PRINT` sets a scrolling text window.
 `PEEK`, `POKE`, `VARPTR` and `ASM` reach the hardware directly. `TEXTURE("file.png")` puts an
 image in the cartridge, and `SPRITEDEF` and `SPRITE` draw pieces of it, scaled, mirrored, turned
-and tinted, for games that clear and draw each frame. `SOUNDFILE("file.wav")` and `PLAYSOUND`
+and tinted, for games that clear and draw each frame. `TILEMAP` reads a map drawn in Tiled
+(`.tmx`) as `name(row, column)`, from ROM. `SOUNDFILE("file.wav")` and `PLAYSOUND`
 play cartridge sounds on the console's 16 channels, `'$TONE` and `SYNTHPLAY` play V32SYNTH music
 and effects note by note from a small `.tone` file, and `SAVEDATA` and `LOADDATA` keep numbers,
 strings and arrays on the memory card.
 
-Version: `20261222-dev` (a pilot: see "Status" below).
+Version: `20261224-dev` (a pilot: see "Status" below).
 
 ```sh
 make                                     # bin/V32BASIC
@@ -128,14 +129,14 @@ v32sim (`make check`). Not there yet: files (`OPEN`/`PRINT #`), `ON ERROR`,
 ## Layout
 
 ```
-src/            lex.c parse.c sema.c emit.c main.c util.c   (the translator, C99)
+src/            lex.c parse.c sema.c emit.c main.c util.c tmx.c (the translator, C99)
 inc/V32BASIC.h  shared declarations
 lib/V32BASIC/   basrt.h basrt.c                             (the run time, compiled by v32cc)
 samples/        classic.bas (numbered listing), guess.bas (+ guess.keys), shapes.bas (graphics),
                 sprites.bas (+ gfx/sheet.png: textures, sprites and a frame loop),
                 catch.bas (+ sfx/*.wav: sounds, and the best score on the memory card),
                 logo/ (V32LOGO: turtle graphics after LogoWriter, for a v32kbd keyboard or the gamepad)
-tests/          run.sh, feature tests, expected screens, gfx/, sfx/,
+tests/          run.sh, feature tests, expected screens, gfx/, sfx/, maps/,
                 mkcart.py (vbin + PNGs + WAVs -> cartridge; --blank-card for v32sim -M)
 tests/mancheck.sh, tests/package_test.sh   lint the manual page; test an unpacked release zip
 docs/USAGE.md   the dialect (USAGE.es.md, USAGE.fr.md: Spanish, French)

@@ -17,6 +17,7 @@
 #include <strings.h>
 #include "V32BASIC.h"
 #include "v32synth.h"
+#include "tmx.h"
 
 /* Tone.wave_sound has one place for every waveform of the shared V32SYNTH core */
 typedef char wave_sound_is_big_enough[(sizeof(((Tone *)0)->wave_sound) / sizeof(int) >= V32S_WAVES) ? 1 : -1];
@@ -210,10 +211,10 @@ static Sym *search(Vec *v, int kind_array, const char *name, int suffix)
     /* a name declared with AS is found without a suffix */
     for (i = 0; i < v->n; i++) {
         Sym *s = v->v[i];
-        int isarr = (s->kind == SY_ARRAY || s->kind == SY_ARRPARAM);
+        int isarr = (s->kind == SY_ARRAY || s->kind == SY_ARRPARAM || s->kind == SY_MAP);
         if (isarr != kind_array || strcmp(s->name, name) != 0)
             continue;
-        if (s->kind == SY_CONST)
+        if (s->kind == SY_CONST || (s->kind == SY_MAP && (want == TY_NONE || want == TY_INT)))
             return s;
         if (want == TY_NONE) {
             if (s->declared == 2)       /* AS type */
@@ -251,7 +252,7 @@ static Sym *lookup(const char *name, int suffix, int array)
         if (s)
             return s;
         s = search(&G->globals, array, name, suffix);
-        if (s && (s->kind == SY_CONST || cur->is_deffn || s->shared || shared_in(cur, name)))
+        if (s && (s->kind == SY_CONST || s->kind == SY_MAP || cur->is_deffn || s->shared || shared_in(cur, name)))
             return s;
         return NULL;
     }
@@ -287,6 +288,15 @@ static Sym *implicit_var(const char *name, int suffix, int line)
 /* ---- expressions -------------------------------------------------------------- */
 
 static void check(Expr *e);
+
+/* the statements that take a whole array do not take a TILEMAP: it lives in ROM */
+static int is_map(Sym *s, const char *what, int line)
+{
+    if (!s || s->kind != SY_MAP)
+        return 0;
+    error_at(line, "%s: %s is a TILEMAP, not an array; read it as %s(row, column)", what, s->name, s->name);
+    return 1;
+}
 
 static Expr *conv(Expr *e, int k)
 {
@@ -406,6 +416,8 @@ static void check_builtin(Expr *e, int bi)
             error_at(e->line, "%s needs an array, written name or name()", b->name);
             return;
         }
+        if (is_map(s, b->name, e->line))
+            return;
         a->sym = s;
         a->ty = s->ty;
         if (e->args.n == 2) {
@@ -552,6 +564,8 @@ static void check_call_args(Expr *e, Proc *p, Vec *args, int line)
                 Sym *s = lookup(a->text, a->suffix, 1);
                 if (!s)
                     error_at(line, "%s() is not an array", a->text);
+                else if (is_map(s, p->name, line))
+                    ;
                 else if (s->ty.k != pa->ty.k)
                     error_at(line, "array %s() is %s but %s wants %s", a->text, tyname(s->ty), p->name,
                              tyname(pa->ty));
@@ -810,6 +824,8 @@ static void check_lvalue(Expr *e)
             return;
         }
         s = lookup(e->text, e->suffix, 1);
+        if (s && s->kind == SY_MAP)
+            error_at(e->line, "%s is a TILEMAP: it can be read, not assigned", e->text);
         if (!s) {
             if (find_proc(e->text) || find_builtin(e->text, e->suffix) >= 0) {
                 error_at(e->line, "%s cannot be assigned to", e->text);
@@ -858,6 +874,11 @@ static void check_dim(Stmt *s)
         Type t = dim_type(d);
         int global = (cur == G->main);
         Sym *sym;
+        if (global && d->is_array && s->kind != S_SHARED) {
+            Sym *m = search(&G->globals, 1, d->name, 0);
+            if (m && is_map(m, s->kind == S_REDIM ? "REDIM" : "DIM", d->line))
+                continue;
+        }
         if (d->shared && !global && s->kind != S_SHARED)
             error_at(d->line, "DIM SHARED is only allowed at module level");
         if (s->kind == S_SHARED) {
@@ -1136,6 +1157,7 @@ static void check_stmt(Stmt *s)
             Sym *sym = lookup(e->text, e->suffix, 1);
             if (!sym)
                 error_at(s->line, "%s is not an array", e->text);
+            is_map(sym, "ERASE", s->line);
             e->sym = sym;
         }
         return;
@@ -1212,6 +1234,8 @@ static void check_stmt(Stmt *s)
         }
         if (a && (a->kind == E_NAME || (a->kind == E_APPLY && a->noargs)))
             y = lookup(a->text, a->suffix, 1);
+        if (is_map(y, s->kind == S_GET ? "GET" : "PUT", s->line))
+            return;
         if (!y || (y->ty.k != TY_INT && y->ty.k != TY_SNG)) {
             error_at(s->line, "%s needs a DIM'd numeric array, written name or name()",
                      s->kind == S_GET ? "GET" : "PUT");
@@ -1356,6 +1380,8 @@ static void check_stmt(Stmt *s)
                     error_at(e->line, "%s: %s() is not an array", what, e->text);
                     continue;
                 }
+                if (is_map(a, what, e->line))
+                    continue;
                 e->sym = a;
                 e->ty = a->ty;
             } else if (s->kind == S_SAVEDATA)
@@ -1642,11 +1668,70 @@ static void add_play_tone(Program *p)
     vec_push(&p->sounds, xstrdup(name));
 }
 
+/* each TILEMAP's file is read for its size (v32cc reads it again for the tiles): an array in ROM and
+   four constants, known everywhere in the program */
+static void load_maps(Program *p)
+{
+    static const char *const suffix[] = {"WIDTH", "HEIGHT", "TILE_WIDTH", "TILE_HEIGHT"};
+    int i, k;
+    for (i = 0; i < p->maps.n; i++) {
+        TileMap *m = p->maps.v[i];
+        TmxLayer layer;
+        Sym *s;
+        char error[512], *q;
+        int drive = m->file[0] && m->file[1] == ':';
+        if (search(&G->globals, 1, m->name, 0) || find_proc(m->name)) {
+            error_at(m->line, "TILEMAP %s: the name is taken already", m->name);
+            continue;
+        }
+        m->path = m->file[0] == '/' || drive || !g_src_dir ? xstrdup(m->file) : xprintf("%s/%s", g_src_dir, m->file);
+        if (tmx_read(m->path, m->layer, &layer, error, sizeof error)) {
+            error_at(m->line, "TILEMAP: %s", error);
+            layer.width = layer.height = layer.tile_width = layer.tile_height = 1;  /* go on checking */
+        } else {
+            if (layer.flipped > 0)
+                warn_at(m->line, "TILEMAP \"%s\": flip marks dropped; %d tiles", m->file, layer.flipped);
+            m->width = layer.width;
+            m->height = layer.height;
+            m->tile_width = layer.tile_width;
+            m->tile_height = layer.tile_height;
+            tmx_free(&layer);
+        }
+        /* the C file is usually beside the program, and v32cc looks from there (main.c changes the others) */
+        m->path = xstrdup(m->file);
+        for (q = m->path; *q; q++)
+            if (*q == '\\')
+                *q = '/';
+        s = new_sym(SY_MAP, m->name, ty_of(TY_INT), 1, m->line);
+        s->map = m;
+        s->ndims = 2;
+        s->declared = 1;
+        s->cname = xprintf("BAS_MAP%d", i);
+        for (k = 0; k < 4; k++) {
+            Sym *c = xcalloc(1, sizeof(Sym));
+            Expr *v = xcalloc(1, sizeof(Expr));
+            v->kind = E_INT;
+            v->line = m->line;
+            v->ty = ty_of(TY_INT);
+            v->ival = k == 0 ? m->width : k == 1 ? m->height : k == 2 ? m->tile_width : m->tile_height;
+            c->kind = SY_CONST;
+            c->name = xprintf("%s_%s", m->name, suffix[k]);
+            c->value = v;
+            c->ty = v->ty;
+            c->global = 1;
+            c->line = m->line;
+            c->cname = xstrdup("");
+            vec_push(&G->globals, c);
+        }
+    }
+}
+
 void sema_program(Program *p)
 {
     int i;
     G = p;
     load_tones(p);
+    load_maps(p);
     /* procedures' signatures first (their return types are needed by callers) */
     for (i = 0; i < p->procs.n; i++) {
         Proc *pr = p->procs.v[i];

@@ -130,6 +130,7 @@ como en QBasic. Los parámetros de array se escriben `arr()` en ambos lugares. L
 | texto | `PRINT` con `;`, `,` (zonas de 14 columnas), `TAB(n)`, `SPC(n)`; `PRINT USING` (más abajo); `CLS [0|1|2]`; `VIEW PRINT [top TO bottom]` (la ventana de texto, consulta "La pantalla"); `LOCATE row, col`; `COLOR fg[, bg]` |
 | entrada | `INPUT ["prompt";|,] v1, v2$ ...` (`?Redo from start` ante una entrada incorrecta), `LINE INPUT ["prompt";] v$` |
 | gráficos | `SCREEN n`, `PSET (x, y)[, c]`, `PRESET`, `LINE [(x1, y1)]-(x2, y2)[, c][, B|BF]`, `CIRCLE (x, y), r[, c]`, `CIRCLE (x, y), r, c, start, end[, aspect]`, `PAINT`, `GET`, `PUT`, `PALETTE` (consulta "Leer y copiar la pantalla") |
+| mapas | `TILEMAP nombre, "nivel.tmx" [, "capa"]` y luego `nombre(fila, columna)` (consulta "Mapas de tiles") |
 | sprites | `SPRITEDEF n, texture, (x1, y1)-(x2, y2)[, (hotx, hoty)]`, `SPRITE n, (x, y)[, scalex][, scaley][, angle][, tint]` (consulta "Texturas y sprites") |
 | texto en gráficos | `DRAWTEXT (x, y), text$[, scale][, tint]`: texto con la fuente propia de la consola, de 10x20, en una posición en píxeles, encima de lo dibujado, escalado y teñido como un sprite (consulta "Texturas y sprites") |
 | sonido | `PLAYSOUND snd[, channel][, volume][, speed][, loop]`, `STOPSOUND [channel]`, `PAUSESOUND [channel]`, `RESUMESOUND [channel]`, `SOUNDVOLUME volume[, channel]`, `SOUNDSPEED speed, channel`, `PLAY mml$`, `SOUND hz, ticks` (consulta "Sonido y partidas guardadas") |
@@ -321,6 +322,40 @@ packrom game.xml -o game.v32
 
 (Las pruebas compilan cartuchos con `tests/mkcart.py IN.vbin OUT.v32 sheet.png ...`, que convierte
 por sí mismo los PNG de 8 bits; basta para v32sim.)
+
+## Mapas de tiles
+
+`TILEMAP nombre, "nivel.tmx" [, "capa"]` da al programa una capa de un mapa dibujado en Tiled: la
+primera capa de tiles, o la nombrada.
+
+```basic
+TILEMAP level, "maps/level.tmx"             ' the map's first tile layer
+TILEMAP walls, "maps/level.tmx", "walls"    ' the layer called "walls"
+...
+FOR row = 0 TO level_HEIGHT - 1
+    FOR column = 0 TO level_WIDTH - 1
+        t = level(row, column)
+        IF t THEN SPRITE t, (column * level_TILE_WIDTH, row * level_TILE_HEIGHT)
+    NEXT
+NEXT
+```
+
+- `nombre(fila, columna)` es un tile, con `fila` y `columna` desde 0, la fila de arriba primero
+  (`OPTION BASE` no lo cambia). El número es el id del tile menos el primer id del mapa, de modo que
+  un hueco vacío y el tile 0 valen 0: los números del `tiled2vircon` oficial.
+- `nombre_WIDTH`, `nombre_HEIGHT` (en tiles), `nombre_TILE_WIDTH` y `nombre_TILE_HEIGHT` (en
+  píxeles) son constantes: sirven en `CONST` y como límites de arrays.
+- El mapa se queda en la ROM del cartucho (lo pone allí el `#tilemap` de v32cc). Es de solo
+  lectura: asignar a un tile es un error, y no es un array para `DIM`, `ERASE`, `UBOUND`,
+  `SAVEDATA` ni para un argumento `nombre()`. Un tile pasado a un `SUB` pasa por valor.
+- Una fila o columna fuera de rango es `Subscript out of range`, comprobado como en los arrays
+  (`--no-bounds-check` quita ambas comprobaciones).
+- La sentencia va en el nivel superior (no en un `SUB`, un `FUNCTION` ni un bloque) y vale en todo
+  el programa, también más arriba. `TILEMAP` no es una palabra reservada.
+- El archivo se busca en la carpeta del programa, como los de `TEXTURE` (una ruta completa también
+  vale). Se leen datos de capa en CSV, Base64 (sin comprimir, zlib o gzip) y XML. Un archivo o una
+  capa que falten, un mapa dañado o infinito y un nombre usado dos veces son errores; los tiles
+  volteados o girados pierden sus marcas, con un aviso (que v32cc repite).
 
 ## Sonido y partidas guardadas
 

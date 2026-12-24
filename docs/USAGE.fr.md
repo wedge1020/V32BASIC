@@ -135,6 +135,7 @@ chaque procédure.
 | texte | `PRINT` avec `;`, `,` (zones de 14 colonnes), `TAB(n)`, `SPC(n)` ; `PRINT USING` (ci-dessous) ; `CLS [0|1|2]` ; `VIEW PRINT [top TO bottom]` (la fenêtre de texte, voir « L'écran ») ; `LOCATE row, col` ; `COLOR fg[, bg]` |
 | saisie | `INPUT ["prompt";|,] v1, v2$ ...` (`?Redo from start` en cas de saisie incorrecte), `LINE INPUT ["prompt";] v$` |
 | graphismes | `SCREEN n`, `PSET (x, y)[, c]`, `PRESET`, `LINE [(x1, y1)]-(x2, y2)[, c][, B|BF]`, `CIRCLE (x, y), r[, c]`, `CIRCLE (x, y), r, c, start, end[, aspect]`, `PAINT`, `GET`, `PUT`, `PALETTE` (voir « Lire et copier l'écran ») |
+| cartes | `TILEMAP nom, "niveau.tmx" [, "couche"]`, puis `nom(ligne, colonne)` (voir « Cartes de tuiles ») |
 | sprites | `SPRITEDEF n, texture, (x1, y1)-(x2, y2)[, (hotx, hoty)]`, `SPRITE n, (x, y)[, scalex][, scaley][, angle][, tint]` (voir « Textures et sprites ») |
 | texte en mode graphique | `DRAWTEXT (x, y), text$[, scale][, tint]` : du texte dans la police 10x20 propre à la console, à une position en pixels, par-dessus ce qui est dessiné, mis à l'échelle et teinté comme un sprite (voir « Textures et sprites ») |
 | son | `PLAYSOUND snd[, channel][, volume][, speed][, loop]`, `STOPSOUND [channel]`, `PAUSESOUND [channel]`, `RESUMESOUND [channel]`, `SOUNDVOLUME volume[, channel]`, `SOUNDSPEED speed, channel`, `PLAY mml$`, `SOUND hz, ticks` (voir « Son et sauvegardes ») |
@@ -334,6 +335,42 @@ packrom game.xml -o game.v32
 
 (Les tests construisent les cartouches avec `tests/mkcart.py IN.vbin OUT.v32 sheet.png ...`, qui
 convertit lui-même les PNG 8 bits ; cela suffit pour v32sim.)
+
+## Cartes de tuiles
+
+`TILEMAP nom, "niveau.tmx" [, "couche"]` donne au programme une couche d'une carte dessinée dans
+Tiled : la première couche de tuiles, ou celle nommée.
+
+```basic
+TILEMAP level, "maps/level.tmx"             ' the map's first tile layer
+TILEMAP walls, "maps/level.tmx", "walls"    ' the layer called "walls"
+...
+FOR row = 0 TO level_HEIGHT - 1
+    FOR column = 0 TO level_WIDTH - 1
+        t = level(row, column)
+        IF t THEN SPRITE t, (column * level_TILE_WIDTH, row * level_TILE_HEIGHT)
+    NEXT
+NEXT
+```
+
+- `nom(ligne, colonne)` est une tuile, `ligne` et `colonne` à partir de 0, la ligne du haut d'abord
+  (`OPTION BASE` n'y change rien). Le nombre est le numéro de la tuile moins le premier numéro de la
+  carte, si bien qu'une case vide et la tuile 0 valent 0 : les nombres du `tiled2vircon` officiel.
+- `nom_WIDTH`, `nom_HEIGHT` (en tuiles), `nom_TILE_WIDTH` et `nom_TILE_HEIGHT` (en pixels) sont
+  des constantes : elles servent dans `CONST` et comme bornes de tableaux.
+- La carte reste dans la ROM de la cartouche (le `#tilemap` de v32cc l'y place). Elle est en
+  lecture seule : affecter une tuile est une erreur, et ce n'est pas un tableau pour `DIM`,
+  `ERASE`, `UBOUND`, `SAVEDATA` ni pour un argument `nom()`. Une tuile passée à un `SUB` l'est par
+  valeur.
+- Une ligne ou une colonne hors limites est `Subscript out of range`, vérifiée comme pour les
+  tableaux (`--no-bounds-check` supprime les deux vérifications).
+- L'instruction se place au niveau principal (pas dans un `SUB`, une `FUNCTION` ni un bloc) et vaut
+  dans tout le programme, plus haut aussi. `TILEMAP` n'est pas un mot réservé.
+- Le fichier est cherché dans le dossier du programme, comme ceux de `TEXTURE` (un chemin complet
+  convient aussi). Les données de couche en CSV, Base64 (brut, zlib ou gzip) et XML sont lues. Un
+  fichier ou une couche absents, une carte abîmée ou infinie et un nom employé deux fois sont des
+  erreurs ; les tuiles retournées ou pivotées perdent leurs marques, avec un avertissement (que
+  v32cc répète).
 
 ## Son et sauvegardes
 

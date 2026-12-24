@@ -2,6 +2,15 @@
 
 Newest first. The version string is `V32BASIC_VERSION` in `inc/V32BASIC.h` (`V32BASIC --version`).
 
+## 2026-12-24 (version `20261224-dev`; Tiled tile maps)
+
+- `TILEMAP name, "level.tmx" [, "layer"]`: a layer of a Tiled map in the cartridge's ROM, read as
+  `name(row, column)` (from 0, read only, checked like an array), with the constants `name_WIDTH`,
+  `name_HEIGHT`, `name_TILE_WIDTH` and `name_TILE_HEIGHT`. `TILEMAP` is not a reserved word. The C
+  has v32cc's `#tilemap` (v32cc `20261224-dev` or later).
+- New tests: `tests/tilemap.bas`, `tests/tilemap_errors.bas`, `tests/tilemap_syntax.bas`,
+  `tests/tilemap_use_errors.bas`.
+
 ## 2026-12-21 (version `20261221-dev`; V32DOS BASIC parity: screen, sound, files)
 
 The statements of the V32DOS BASIC interpreter that the translator lacked. Its `GORILLA.BAS`,

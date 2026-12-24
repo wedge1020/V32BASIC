@@ -1,0 +1,9 @@
+sum 92 walls 8 packed 92
+ 5  3  16  8  15
+corner 14 empty 0  14
+twice 26  5  5
+still 13
+tilemap 3  7
+ 5
+not reached
+Press any key to continue

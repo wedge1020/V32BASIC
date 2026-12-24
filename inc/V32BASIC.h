@@ -11,7 +11,7 @@
 #include <stdarg.h>
 #include <stdint.h>
 
-#define V32BASIC_VERSION "20261222-dev"
+#define V32BASIC_VERSION "20261224-dev"
 
 /* ---- util.c ------------------------------------------------------------- */
 typedef struct {
@@ -225,8 +225,17 @@ struct Stmt {
     Vec targets;            /* ON GOTO: char* */
 };
 
+/* TILEMAP name, "level.tmx" [, "layer"]: a layer of a Tiled map, read as name(row, column) */
+typedef struct {
+    char *name;             /* upper case */
+    char *file, *layer;     /* as written; layer NULL: the first */
+    char *path;             /* what the C's #tilemap says */
+    int width, height, tile_width, tile_height;     /* read by sema */
+    int line;
+} TileMap;
+
 /* symbols */
-enum { SY_VAR, SY_ARRAY, SY_CONST, SY_PARAM, SY_ARRPARAM };
+enum { SY_VAR, SY_ARRAY, SY_CONST, SY_PARAM, SY_ARRPARAM, SY_MAP };
 
 struct Sym {
     int kind;
@@ -237,6 +246,7 @@ struct Sym {
     int ndims;              /* arrays */
     int declared;           /* DIM'd (else made on first use) */
     Expr *value;            /* SY_CONST */
+    TileMap *map;           /* SY_MAP */
     int byval;              /* SY_PARAM passed by value */
     int shared;             /* DIM SHARED at module level */
     int dimmed;             /* an array named in DIM/REDIM (else made on first use, 0 to 10) */
@@ -280,6 +290,7 @@ typedef struct {
     Vec data;               /* DATA items: Stmt* S_DATA, each with items of char* */
     int option_base;
     char deftype[26];       /* TY_* per first letter */
+    Vec maps;               /* TileMap*: the TILEMAP statements */
     Vec textures;           /* char*: TEXTURE("file") paths, in order of first use */
     Vec sounds;             /* char*: SOUNDFILE("file") paths */
     int uses_card;          /* SAVEDATA, LOADDATA, KILL, CARDSTATE, FILEEXISTS, OPEN */

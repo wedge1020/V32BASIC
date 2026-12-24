@@ -128,6 +128,7 @@ procedures, with labels local to each procedure.
 | input | `INPUT ["prompt";|,] v1, v2$ ...` (`?Redo from start` on a bad entry), `LINE INPUT ["prompt";] v$` |
 | graphics | `SCREEN n`, `PSET (x, y)[, c]`, `PRESET`, `LINE [(x1, y1)]-(x2, y2)[, c][, B|BF]`, `CIRCLE (x, y), r[, c]`, `CIRCLE (x, y), r, c, start, end[, aspect]`, `PAINT`, `GET`, `PUT`, `PALETTE` (see "Reading and copying the screen") |
 | sprites | `SPRITEDEF n, texture, (x1, y1)-(x2, y2)[, (hotx, hoty)]`, `SPRITE n, (x, y)[, scalex][, scaley][, angle][, tint]` (see "Textures and sprites") |
+| maps | `TILEMAP name, "level.tmx" [, "layer"]`, then `name(row, column)` (see "Tile maps") |
 | text in graphics | `DRAWTEXT (x, y), text$[, scale][, tint]`: text in the console's own 10x20 font at a pixel position, over what is drawn, scaled and tinted like a sprite (see "Textures and sprites") |
 | sound | `PLAYSOUND snd[, channel][, volume][, speed][, loop]`, `STOPSOUND [channel]`, `PAUSESOUND [channel]`, `RESUMESOUND [channel]`, `SOUNDVOLUME volume[, channel]`, `SOUNDSPEED speed, channel`, `PLAY mml$`, `SOUND hz, ticks` (see "Sound and saves") |
 | synth | `SYNTHPLAY cue`, `SYNTHSFX cue`, `SYNTHSTOP [cue]`, `SYNTHNOTE voice, instrument, note[, frames][, volume]`, `SYNTHVOLUME level[, group]`, `SYNTHVOICEVOLUME voice, level` (see "Music: V32SYNTH") |
@@ -312,6 +313,40 @@ packrom game.xml -o game.v32
 
 (The tests build cartridges with `tests/mkcart.py IN.vbin OUT.v32 sheet.png ...`, which
 converts 8-bit PNGs itself; it is enough for v32sim.)
+
+## Tile maps
+
+`TILEMAP name, "level.tmx" [, "layer"]` gives the program a layer of a map drawn in Tiled: the
+first tile layer, or the one named.
+
+```basic
+TILEMAP level, "maps/level.tmx"             ' the map's first tile layer
+TILEMAP walls, "maps/level.tmx", "walls"    ' the layer called "walls"
+...
+FOR row = 0 TO level_HEIGHT - 1
+    FOR column = 0 TO level_WIDTH - 1
+        t = level(row, column)
+        IF t THEN SPRITE t, (column * level_TILE_WIDTH, row * level_TILE_HEIGHT)
+    NEXT
+NEXT
+```
+
+- `name(row, column)` is a tile, `row` and `column` from 0, the top row first (`OPTION BASE` does
+  not change that). The number is the tile's id minus the map's first id, so an empty place and tile
+  0 are both 0: the numbers of the stock `tiled2vircon`.
+- `name_WIDTH`, `name_HEIGHT` (in tiles), `name_TILE_WIDTH` and `name_TILE_HEIGHT` (in pixels) are
+  constants: they can be used in `CONST` and as array bounds.
+- The map stays in the cartridge's ROM (v32cc's `#tilemap` puts it there). It is read only:
+  assigning to a tile is an error, and it is not an array for `DIM`, `ERASE`, `UBOUND`, `SAVEDATA`
+  or a `name()` argument. A tile passed to a `SUB` is passed by value.
+- A row or column out of range is `Subscript out of range`, checked as for arrays
+  (`--no-bounds-check` turns both checks off).
+- The statement stands at the top level (not in a `SUB`, a `FUNCTION` or a block) and counts
+  everywhere in the program, above it too. `TILEMAP` is not a reserved word.
+- The file is looked for in the program's folder, as `TEXTURE` files are (a full path works too).
+  CSV, Base64 (plain, zlib or gzip) and XML layer data are read. A missing file or layer, a damaged
+  or infinite map and a name used twice are errors; flipped or turned tiles lose their marks, with
+  a warning (which v32cc repeats).
 
 ## Sound and saves
 

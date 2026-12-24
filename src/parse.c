@@ -14,6 +14,7 @@ typedef struct {
     Proc *cur;
     Vec subnames;           /* char*: SUBs and FUNCTIONs (upper case) */
     int ids;
+    int block;              /* what parse_block is reading now (STOP_NONE: the module's top level) */
 } P;
 
 static Token *tk(P *p) { return &p->t[p->pos]; }
@@ -967,6 +968,39 @@ static Stmt *parse_deffn(P *p, int line)
     return NULL;
 }
 
+static void tilemap(P *p, int line)
+{
+    TileMap *m = xcalloc(1, sizeof *m);
+    Token *before = p->pos ? &p->t[p->pos - 1] : NULL;
+    m->line = line;
+    if (p->block != STOP_NONE || p->cur != p->prog->main ||
+        (before && before->kind == TK_KW && (before->kw == KW_THEN || before->kw == KW_ELSE))) {
+        error_at(line, "TILEMAP goes at the top level: not in a SUB, a FUNCTION or a block");
+        sync_stmt(p);
+        return;
+    }
+    adv(p);
+    if (tk(p)->kind == TK_ID && !tk(p)->suffix) {
+        m->name = tk(p)->text;
+        adv(p);
+        if (acceptop(p, ',') && tk(p)->kind == TK_STR) {
+            m->file = tk(p)->text;
+            adv(p);
+            if (acceptop(p, ',') && tk(p)->kind == TK_STR) {
+                m->layer = tk(p)->text;
+                adv(p);
+            } else if (p->t[p->pos - 1].kind == TK_OP)
+                m->file = NULL;
+        }
+    }
+    if (!m->file || !at_end(p)) {
+        error_at(line, "TILEMAP takes a name, a quoted file and a quoted layer: TILEMAP level, \"level.tmx\"[, \"walls\"]");
+        sync_stmt(p);
+        return;
+    }
+    vec_push(&p->prog->maps, m);
+}
+
 static Stmt *statement(P *p)
 {
     Token *t = tk(p);
@@ -1607,6 +1641,13 @@ static Stmt *statement(P *p)
             adv(p);
             return new_stmt(p, S_END, line);
         }
+        /* TILEMAP name, "level.tmx" [, "layer"].  Not a reserved word: `tilemap = 1` and tilemap(i) are still
+           a variable and an array, and a SUB TILEMAP is still called */
+        if (strcmp(t->text, "TILEMAP") == 0 && t->suffix == 0 && (tk1(p)->kind == TK_ID || tk1(p)->kind == TK_STR) &&
+            !is_subname(p, t->text)) {
+            tilemap(p, line);
+            return NULL;
+        }
         /* Name arg, arg: a SUB call without CALL */
         if (is_subname(p, t->text) && !(tk1(p)->kind == TK_OP && tk1(p)->op == '=') &&
             !(tk1(p)->kind == TK_OP && tk1(p)->op == '.')) {
@@ -1697,7 +1738,9 @@ static void parse_block(P *p, Vec *body, int stop)
             return;
         }
         {
-            Stmt *s = statement(p);
+            Stmt *s;
+            p->block = stop;            /* (a nested block sets it back below, before the next statement) */
+            s = statement(p);
             if (s)
                 vec_push(body, s);
         }

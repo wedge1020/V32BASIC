@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no" ?>
+<rom-definition version="1.0">
+    <rom type="cartridge" title="GORILLA [optimized]" version="1.0" />
+    <binary path="GORILLAOpt.vbin" />
+    <textures>
+    </textures>
+    <sounds>
+        <sound path="v32basic_tone.vsnd" />
+    </sounds>
+</rom-definition>

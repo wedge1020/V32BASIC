@@ -58,6 +58,10 @@ static void usage(FILE *f)
           "  --tmp-words=N      words of string scratch space (default 16384)\n"
           "  --gosub-depth=N    GOSUB nesting per procedure (default 64)\n"
           "\n"
+          "Source:\n"
+          "  TILEMAP name, \"level.tmx\" [, \"layer\"]\n"
+          "                     a layer of a Tiled map in ROM, read as name(row, column)\n"
+          "\n"
           "Diagnostics:\n"
           "  -Werror            treat warnings as errors\n"
           "  --version          print the version\n"
@@ -303,7 +307,7 @@ static void file_paths(Program *prog, const char *in, const char *cfile)
     int i, k;
     lists[0] = &prog->textures;
     lists[1] = &prog->sounds;
-    if (!prog->textures.n && !prog->sounds.n)
+    if (!prog->textures.n && !prog->sounds.n && !prog->maps.n)
         return;
     din = real_dir(in);
     dc = real_dir(cfile);
@@ -314,6 +318,16 @@ static void file_paths(Program *prog, const char *in, const char *cfile)
                 if (t[0] != '/')
                     lists[k]->v[i] = xprintf("%s/%s", din, t);
             }
+    if (din && dc && strcmp(din, dc) != 0)
+        for (i = 0; i < prog->maps.n; i++) {
+            TileMap *m = prog->maps.v[i];
+            char *q;
+            if (m->path[0] != '/' && !(m->path[0] && m->path[1] == ':'))
+                m->path = xprintf("%s/%s", din, m->path);
+            for (q = m->path; *q; q++)
+                if (*q == '\\')
+                    *q = '/';
+        }
     free(din);
     free(dc);
 }

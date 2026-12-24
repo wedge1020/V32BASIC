@@ -99,6 +99,7 @@ void bas_error(int code);
 #define BAS_GS_POP() (_gsp > 0 ? _gs[--_gsp] : (bas_error(BAS_ERR_RETURN), 0))
 
 /* array elements: checked and unchecked */
+int bas_mapix(int i, int n);
 int bas_ix1(bas_arr *a, int i);
 int bas_ix2(bas_arr *a, int i, int j);
 int bas_ixn(bas_arr *a, int n, ...);

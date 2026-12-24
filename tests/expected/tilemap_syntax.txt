@@ -1,0 +1,7 @@
+tilemap_syntax.bas:2: error: TILEMAP takes a name, a quoted file and a quoted layer: TILEMAP level, "level.tmx"[, "walls"]
+tilemap_syntax.bas:3: error: TILEMAP takes a name, a quoted file and a quoted layer: TILEMAP level, "level.tmx"[, "walls"]
+tilemap_syntax.bas:4: error: TILEMAP takes a name, a quoted file and a quoted layer: TILEMAP level, "level.tmx"[, "walls"]
+tilemap_syntax.bas:6: error: TILEMAP goes at the top level: not in a SUB, a FUNCTION or a block
+tilemap_syntax.bas:8: error: TILEMAP goes at the top level: not in a SUB, a FUNCTION or a block
+tilemap_syntax.bas:10: error: TILEMAP goes at the top level: not in a SUB, a FUNCTION or a block
+exit 1
