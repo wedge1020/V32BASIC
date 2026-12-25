@@ -2,6 +2,16 @@
 
 Newest first. The version string is `V32BASIC_VERSION` in `inc/V32BASIC.h` (`V32BASIC --version`).
 
+## 2026-12-25 (version `20261225-dev`; V32SYNTH without clicks)
+
+- **Fix: `SYNTHPLAY`, `SYNTHSFX` and `SYNTHNOTE` clicked.** A note that began while another
+  sounded, a note that ended in the middle of its wave, and a large step of a short envelope made
+  the sound jump, which was heard as crackling (HULLABAHUE's music). The player now starts a note,
+  and moves a voice whose volume takes a large step, where its wave is as high as what was heard
+  last, and lets a finished note run to the end of its wave. For `sine`, `triangle`, `nestri` and
+  the soft waves; `saw`, the pulses and the noises are made of jumps and play as before.
+- The player is v32cc's `v32synth.h`: build with v32cc `20261225-dev` or later to have the fix.
+
 ## 2026-12-24 (version `20261224-dev`; Tiled tile maps)
 
 - `TILEMAP name, "level.tmx" [, "layer"]`: a layer of a Tiled map in the cartridge's ROM, read as

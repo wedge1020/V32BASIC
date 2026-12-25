@@ -11,7 +11,7 @@
 #include <stdarg.h>
 #include <stdint.h>
 
-#define V32BASIC_VERSION "20261224-dev"
+#define V32BASIC_VERSION "20261225-dev"
 
 /* ---- util.c ------------------------------------------------------------- */
 typedef struct {
