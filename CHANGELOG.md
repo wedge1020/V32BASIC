@@ -4,6 +4,7 @@ Newest first. The version string is `V32BASIC_VERSION` in `inc/V32BASIC.h` (`V32
 
 ## 2026-12-25 (version `20261225-dev`; V32SYNTH without clicks)
 
+- `src/v32synth.c` (the copy shared by the v32 tools) has a new MIDI importer; nothing here uses it.
 - **Fix: `SYNTHPLAY`, `SYNTHSFX` and `SYNTHNOTE` clicked.** A note that began while another
   sounded, a note that ended in the middle of its wave, and a large step of a short envelope made
   the sound jump, which was heard as crackling (HULLABAHUE's music). The player now starts a note,
