@@ -183,9 +183,11 @@ sysinstall: all
 sysuninstall:
 	$(MAKE) uninstall PREFIX=$(SYSPREFIX)
 
+# also the archives of earlier versions: ../V32BASIC-project- with a date of eight digits, and no others
 clean:
 	rm -rf $(BUILD) build-* bin bin-* dist tests/out
 	rm -f tests/tone/v32synth_*.wav samples/logo/music/v32synth_*.wav tests/v32basic_tone.wav
+	rm -f ../$(PROJ)-project-[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9].zip
 
 # make dist [DIST_OS=linux DIST_ARCH=x86_64]: a release zip, laid out for unpacking into
 # <Program Files>/Vircon32/v32tools (or /usr/local/Vircon32/v32tools), like the other v32 tools:

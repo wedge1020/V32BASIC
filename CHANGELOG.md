@@ -2,6 +2,12 @@
 
 Newest first. The version string is `V32BASIC_VERSION` in `inc/V32BASIC.h` (`V32BASIC --version`).
 
+## 2026-12-26 (version `20261226-dev`)
+
+- `make clean`, and so `make archive`, removes the project archives of earlier versions: `../V32BASIC-project-YYYYMMDD.zip`.
+  Archives with another name stay.
+- `src/v32synth.c` (the copy shared by the v32 tools): its MIDI importer follows tempo changes; nothing here uses it.
+
 ## 2026-12-25 (version `20261225-dev`; V32SYNTH without clicks)
 
 - `src/v32synth.c` (the copy shared by the v32 tools) has a new MIDI importer; nothing here uses it.
