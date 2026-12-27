@@ -109,7 +109,17 @@ message(STATUS "******** V32BASIC ********")
 message(STATUS "Version: ${V32B_VERSION}")
 message(STATUS "Install prefix: ${CMAKE_INSTALL_PREFIX} (translator in ${V32B_BINDIR}, run time in ${V32B_LIBDIR})")
 
-install(TARGETS V32BASIC RUNTIME DESTINATION "${V32B_BINDIR}")
+# On Windows the DLLs the programs load from the toolchain (none when they are
+# linked -static) are installed beside them: cmake/V32WindowsRuntime.cmake.
+# CMake does not do this when cross-compiling (from Linux, say).
+if(WIN32 AND NOT CMAKE_CROSSCOMPILING)
+    include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/V32WindowsRuntime.cmake")
+    install(TARGETS V32BASIC
+            RUNTIME_DEPENDENCIES ${V32_WINDOWS_RUNTIME_OPTIONS}
+            RUNTIME DESTINATION "${V32B_BINDIR}")
+else()
+    install(TARGETS V32BASIC RUNTIME DESTINATION "${V32B_BINDIR}")
+endif()
 install(FILES lib/V32BASIC/basrt.h lib/V32BASIC/basrt.c DESTINATION "${V32B_LIBDIR}")
 install(FILES man/man1/V32BASIC.1 DESTINATION "${V32B_MANDIR}/man1")
 # the translations: the Spanish and French pages in the manual's per-language trees (es/man1,

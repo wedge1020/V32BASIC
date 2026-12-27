@@ -165,6 +165,17 @@ jobs:
           mkdir unpacked && (cd unpacked && unzip -q ../ci-package.zip)
           sh tests/package_test.sh unpacked "$(sed -n 's/^#define[[:space:]]*V32BASIC_VERSION[[:space:]]*"\(.*\)".*/\1/p' inc/V32BASIC.h | head -n 1)"
       - run: cmake -S . -B build-cmake -G "MSYS Makefiles" && cmake --build build-cmake && ctest --test-dir build-cmake --output-on-failure
+      # cmake --install puts beside the program the DLLs it loads from UCRT64
+      # (as a rule none, for this plain C program) and none of Windows' own:
+      # cmake/V32WindowsRuntime.cmake.
+      - name: CMake install, with the runtime DLLs
+        run: |
+          cmake --install build-cmake --prefix "$PWD/stage"
+          ls -l stage/v32tools
+          [ -f stage/v32tools/V32BASIC.exe ] || { echo "::error::V32BASIC.exe was not installed"; exit 1; }
+          if ls stage/v32tools | grep -i -E '^(kernel32|kernelbase|ntdll|ucrtbase|msvcrt|user32|gdi32|advapi32|shell32|ole32|ws2_32|api-ms-|ext-ms-).*[.]dll$'; then
+            echo "::error::a Windows system DLL was installed"; exit 1
+          fi
 
   openbsd:
     name: OpenBSD (may fail)
