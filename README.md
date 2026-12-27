@@ -17,7 +17,7 @@ play cartridge sounds on the console's 16 channels, `'$TONE` and `SYNTHPLAY` pla
 and effects note by note from a small `.tone` file, and `SAVEDATA` and `LOADDATA` keep numbers,
 strings and arrays on the memory card.
 
-Version: `20261226-dev` (a pilot: see "Status" below).
+Version: `20261227-dev` (a pilot: see "Status" below).
 
 ```sh
 make                                     # bin/V32BASIC
@@ -109,6 +109,8 @@ ctest --test-dir build    # the full suite only when v32cc, v32as, v32sim and py
 sudo cmake --install build      # /usr/local, as make sysinstall; C:/Program Files/Vircon32 on Windows
 cmake --build build --target uninstall
 ```
+
+On Windows, `cmake --install` also copies the DLLs that V32BASIC loads from MSYS2 (libgcc, libwinpthread and the like) beside it, so it runs outside the MSYS2 shell (CMake 3.21 or later).
 
 The zip from `make dist` (and the release zips) unpacks into the v32tools folder
 (`/usr/local/Vircon32/v32tools`, or `C:\Program Files\Vircon32\v32tools`): `V32BASIC`,

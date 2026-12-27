@@ -2,6 +2,12 @@
 
 Newest first. The version string is `V32BASIC_VERSION` in `inc/V32BASIC.h` (`V32BASIC --version`).
 
+## 2026-12-27 (version `20261227-dev`)
+
+- Release check: the READMEs (English, Spanish, French) say that on Windows `cmake --install` copies the DLLs V32BASIC loads from
+  MSYS2 beside it (CMake 3.21 or later). No change to the translator; `make check` 65 passed, `make test` (man pages and
+  translations) ok.
+
 ## 2026-12-26 (version `20261226-dev`)
 
 - CI: `make check` failed at the translation check, which also read the pages of v32cc, v32as and v32sim under `toolchain/`

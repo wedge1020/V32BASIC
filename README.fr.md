@@ -19,7 +19,7 @@ console, `'$TONE` et `SYNTHPLAY` jouent de la musique et des effets V32SYNTH not
 d'un petit fichier `.tone`, et `SAVEDATA` et `LOADDATA` conservent des nombres, des chaînes et des
 tableaux sur la carte mémoire.
 
-Version : `20261226-dev` (un pilote : voir "État" ci-dessous).
+Version : `20261227-dev` (un pilote : voir "État" ci-dessous).
 
 ```sh
 make                                     # bin/V32BASIC
@@ -119,6 +119,8 @@ ctest --test-dir build    # the full suite only when v32cc, v32as, v32sim and py
 sudo cmake --install build      # /usr/local, as make sysinstall; C:/Program Files/Vircon32 on Windows
 cmake --build build --target uninstall
 ```
+
+Sous Windows, `cmake --install` copie aussi à côté de V32BASIC les DLL qu'il charge depuis MSYS2 (libgcc, libwinpthread, etc.), pour qu'il fonctionne hors du shell MSYS2 (CMake 3.21 ou plus récent).
 
 Le zip produit par `make dist` (et les zips des versions publiées) se décompresse dans le dossier
 v32tools (`/usr/local/Vircon32/v32tools`, ou `C:\Program Files\Vircon32\v32tools`) : `V32BASIC`,

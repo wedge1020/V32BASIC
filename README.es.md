@@ -18,7 +18,7 @@ en Tiled (`.tmx`) como `nombre(fila, columna)`, desde la ROM. `SOUNDFILE("file.w
 reproducen música y efectos de V32SYNTH nota a nota a partir de un pequeño archivo `.tone`, y
 `SAVEDATA` y `LOADDATA` guardan números, cadenas y arrays en la tarjeta de memoria.
 
-Versión: `20261226-dev` (un piloto: consulta "Estado" más abajo).
+Versión: `20261227-dev` (un piloto: consulta "Estado" más abajo).
 
 ```sh
 make                                     # bin/V32BASIC
@@ -113,6 +113,8 @@ ctest --test-dir build    # the full suite only when v32cc, v32as, v32sim and py
 sudo cmake --install build      # /usr/local, as make sysinstall; C:/Program Files/Vircon32 on Windows
 cmake --build build --target uninstall
 ```
+
+En Windows, `cmake --install` copia además a su lado las DLL que V32BASIC carga de MSYS2 (libgcc, libwinpthread y similares), para que funcione fuera de la consola de MSYS2 (CMake 3.21 o posterior).
 
 El zip de `make dist` (y los zips de las versiones publicadas) se descomprime en la carpeta v32tools
 (`/usr/local/Vircon32/v32tools`, o `C:\Program Files\Vircon32\v32tools`): `V32BASIC`,
