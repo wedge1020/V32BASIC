@@ -665,7 +665,7 @@ que le programme est connu pour être correct.
   programme.
 - `INKEY$` attend la trame suivante quand aucune touche n'est en attente (voir « L'écran »).
 - Non pris en charge : les fichiers à accès direct et binaires (`FIELD`, `GET #`, `PUT #`,
-  `LOF`, `SEEK`), `ON ERROR`/`RESUME`/`ERR`, `STATIC`, les chaînes de longueur fixe (`STRING * n`
+  `LOF`, `SEEK`), `ON ERROR`/`RESUME`/`ERR`, l'interception d'événements (`ON TIMER(n) GOSUB` et autres), `STATIC`, les chaînes de longueur fixe (`STRING * n`
   est accepté comme chaîne de longueur variable, avec un avertissement), les champs chaîne dans
   `TYPE`, `DEF SEG`, `INP`/`OUT` (utilisez `ASM`), `VIEW` (la zone d'affichage graphique ;
   `VIEW PRINT` est pris en charge), `WINDOW`, `DRAW`, `COMMON`/`CHAIN`/`SHELL`,

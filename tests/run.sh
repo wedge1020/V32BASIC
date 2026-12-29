@@ -39,7 +39,7 @@ if [ -n "$missing" ]; then
     for f in "$top"/samples/*.bas "$here"/*.bas; do
         n=$(basename "$f" .bas)
         case $n in compile_errors|include_errors|include_meta_errors|meta_errors|type_errors|\
-                   synth_errors|synth_syntax|synth_notone|view_errors|view_type_errors|newstmt_errors|tilemap_errors|tilemap_syntax|tilemap_use_errors) continue ;; esac
+                   synth_errors|synth_syntax|synth_notone|view_errors|view_type_errors|newstmt_errors|on_errors|tilemap_errors|tilemap_syntax|tilemap_use_errors) continue ;; esac
         if "$basic" "$f" -o "$out/$n.c" >"$out/$n.log" 2>&1; then pass=$((pass + 1))
         else fail=$((fail + 1)); echo "FAIL $n (translation)"; sed 's/^/    /' "$out/$n.log"; fi
     done
@@ -414,6 +414,10 @@ check newstmts
 echo "exit $?" >>"$out/newstmt_errors.txt"
 unhere "$out/newstmt_errors.txt"
 check newstmt_errors
+"$basic" "$here/on_errors.bas" -o "$out/on_errors.c" >"$out/on_errors.txt" 2>&1
+echo "exit $?" >>"$out/on_errors.txt"
+unhere "$out/on_errors.txt"
+check on_errors
 
 for n in tilemap_errors tilemap_syntax tilemap_use_errors; do
     "$basic" "$here/$n.bas" -o "$out/$n.c" >"$out/$n.txt" 2>&1

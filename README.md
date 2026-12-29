@@ -124,9 +124,10 @@ runs `v32basic` to run `V32BASIC`.
 ## Status
 
 A pilot: the subset in [docs/USAGE.md](docs/USAGE.md) works end to end and is tested in
-v32sim (`make check`). Not there yet: files (`OPEN`/`PRINT #`), `ON ERROR`,
-`STATIC` variables and `SUB ... STATIC`, fixed-length strings (`STRING * n`), `DEF SEG`,
-`PLAY`/`SOUND` (cartridge sounds take their place), the graphics `VIEW` (`VIEW PRINT`, the text window, works), `WINDOW`/`PAINT`/`DRAW`/`GET`/`PUT`, CIRCLE arcs. See the end of docs/USAGE.md for the differences from QBasic.
+v32sim (`make check`). Not there yet: random-access and binary files (text files on the memory card
+work), `ON ERROR` and the event traps (`ON TIMER` and the like), `STATIC` variables and `SUB ... STATIC`,
+fixed-length strings (`STRING * n` is a variable-length one, with a warning), string fields in a `TYPE`,
+`DEF SEG`, `DRAW`, `WINDOW` and the graphics `VIEW` (`VIEW PRINT`, the text window, works). See the end of docs/USAGE.md for the differences from QBasic.
 
 ## Layout
 

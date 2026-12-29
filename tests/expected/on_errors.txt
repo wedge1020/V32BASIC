@@ -1,0 +1,12 @@
+on_errors.bas:2: error: ON ERROR is not supported: a run-time error prints its message and ends the program
+on_errors.bas:3: error: ON ERROR is not supported: a run-time error prints its message and ends the program
+on_errors.bas:4: error: ON ERROR is not supported: a run-time error prints its message and ends the program
+on_errors.bas:5: error: ON ERROR is not supported: a run-time error prints its message and ends the program
+on_errors.bas:6: error: ON TIMER is not supported: events are not trapped, look for them in the program's loop
+on_errors.bas:7: error: ON KEY is not supported: events are not trapped, look for them in the program's loop
+on_errors.bas:8: error: ON STRIG is not supported: events are not trapped, look for them in the program's loop
+on_errors.bas:9: error: ON PLAY is not supported: events are not trapped, look for them in the program's loop
+on_errors.bas:10: error: ON COM is not supported: events are not trapped, look for them in the program's loop
+on_errors.bas:11: error: ON PEN is not supported: events are not trapped, look for them in the program's loop
+on_errors.bas:12: error: ON UEVENT is not supported: events are not trapped, look for them in the program's loop
+exit 1

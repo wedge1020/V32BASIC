@@ -614,7 +614,7 @@ that indexes arrays of records on every line, the checks can be a third of the C
   assigns to such a copy, the new buffer is not freed until the program ends.
 - `INKEY$` waits for the next frame when no key is waiting (see "The screen").
 - Not supported: random-access and binary files (`FIELD`, `GET #`, `PUT #`, `LOF`, `SEEK`),
-  `ON ERROR`/`RESUME`/`ERR`, `STATIC`, fixed-length strings (`STRING * n` is accepted as a
+  `ON ERROR`/`RESUME`/`ERR`, the event traps (`ON TIMER(n) GOSUB` and the like), `STATIC`, fixed-length strings (`STRING * n` is accepted as a
   variable-length string with a warning), string fields in `TYPE`, `DEF SEG`, `INP`/`OUT` (use
   `ASM`), `VIEW` (the graphics viewport; `VIEW PRINT` is supported), `WINDOW`, `DRAW`,
   `COMMON`/`CHAIN`/`SHELL`, `TIME$`/`DATE$`, `ENVIRON$`, `COMMAND$`.

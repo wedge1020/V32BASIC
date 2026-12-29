@@ -7,6 +7,12 @@ Newest first. The version string is `V32BASIC_VERSION` in `inc/V32BASIC.h` (`V32
 - `TILEMAP name, "ground.vmap", width [, height]` takes a `.vmap`, the file `tiled2vircon` (and `MEDIAtoVIRCON map.tmx`)
   makes of a layer. The file has no size, so the width in tiles is needed; the height is worked out, or checked. There are
   no `name_TILE_WIDTH` and `name_TILE_HEIGHT` for such a map. The C it makes needs v32cc `20261229-dev` or later (and the CI (`tests/toolchain_refs.sh`) asks for it).
+- Fix: `ON ERROR GOTO 10` was translated without a word, as an `ON expression GOTO` with a variable called
+  `ERROR`, so the program ran on without its error handler. It is a translation error now that says
+  `ON ERROR` is not supported; so are `ON COM`, `ON STRIG` and `ON UEVENT`, which went the same way, and
+  `ON KEY`, `ON PEN`, `ON PLAY` and `ON TIMER`, whose messages did not say what was wrong. New test: `on_errors`.
+- Docs: "Status" in the READMEs (English, Spanish, French) still listed as missing what came with
+  `20261221-dev`: files, `PLAY` and `SOUND`, `PAINT`, `GET`, `PUT` and arcs. docs/USAGE names the event traps.
 
 ## 2026-12-27 (version `20261227-dev`)
 

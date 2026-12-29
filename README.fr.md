@@ -134,9 +134,11 @@ qui lancent `v32basic` pour qu'ils lancent `V32BASIC`.
 ## État
 
 Un pilote : le sous-ensemble décrit dans [docs/USAGE.fr.md](docs/USAGE.fr.md) fonctionne de bout en
-bout et est testé dans v32sim (`make check`). Pas encore disponibles : les fichiers (`OPEN`/`PRINT #`), `ON ERROR`,
-les variables `STATIC` et `SUB ... STATIC`, les chaînes de longueur fixe (`STRING * n`), `DEF SEG`,
-`PLAY`/`SOUND` (les sons de la cartouche les remplacent), le `VIEW` graphique (`VIEW PRINT`, la fenêtre de texte, fonctionne), `WINDOW`/`PAINT`/`DRAW`/`GET`/`PUT`, les arcs de CIRCLE. Voir la fin de docs/USAGE.fr.md pour les différences avec QBasic.
+bout et est testé dans v32sim (`make check`). Pas encore disponibles : les fichiers
+à accès direct et binaires (les fichiers texte sur la carte mémoire fonctionnent), `ON ERROR` et
+l'interception d'événements (`ON TIMER` et autres), les variables `STATIC` et `SUB ... STATIC`, les chaînes de
+longueur fixe (`STRING * n` donne une chaîne de longueur variable, avec un avertissement), les champs de
+chaîne dans un `TYPE`, `DEF SEG`, `DRAW`, `WINDOW` et le `VIEW` graphique (`VIEW PRINT`, la fenêtre de texte, fonctionne). Voir la fin de docs/USAGE.fr.md pour les différences avec QBasic.
 
 ## Organisation des fichiers
 

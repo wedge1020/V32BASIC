@@ -1,0 +1,16 @@
+' ON ERROR and the event traps: translation errors, not an ON expression GOTO
+ON ERROR GOTO 10
+ON ERROR RESUME NEXT
+on error goto 0: PRINT "next statement"
+IF 1 THEN ON ERROR GOTO 10
+ON TIMER(1) GOSUB 10
+ON KEY(1) GOSUB 10
+ON STRIG(0) GOSUB 10
+ON PLAY(3) GOSUB 10
+ON COM(1) GOSUB 10
+ON PEN GOSUB 10
+ON UEVENT GOSUB 10
+errors = 1
+ON errors GOTO 10
+ON errors + 1 GOSUB 10, 10
+10 END

@@ -644,7 +644,7 @@ correcto.
   programa.
 - `INKEY$` espera al siguiente fotograma cuando no hay ninguna tecla en espera (consulta "La pantalla").
 - No admitidos: los archivos de acceso aleatorio y binarios (`FIELD`, `GET #`, `PUT #`, `LOF`,
-  `SEEK`), `ON ERROR`/`RESUME`/`ERR`, `STATIC`, las cadenas de longitud fija (`STRING * n` se
+  `SEEK`), `ON ERROR`/`RESUME`/`ERR`, la captura de eventos (`ON TIMER(n) GOSUB` y similares), `STATIC`, las cadenas de longitud fija (`STRING * n` se
   acepta como cadena de longitud variable con un aviso), los campos de cadena en `TYPE`,
   `DEF SEG`, `INP`/`OUT` (usa `ASM`), `VIEW` (el viewport gráfico; `VIEW PRINT` está admitido),
   `WINDOW`, `DRAW`, `COMMON`/`CHAIN`/`SHELL`, `TIME$`/`DATE$`, `ENVIRON$`, `COMMAND$`.

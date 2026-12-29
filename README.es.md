@@ -128,9 +128,11 @@ tuyo que ejecute `v32basic` para que ejecute `V32BASIC`.
 ## Estado
 
 Un piloto: el subconjunto descrito en [docs/USAGE.es.md](docs/USAGE.es.md) funciona de principio a
-fin y está probado en v32sim (`make check`). Todavía no está: archivos (`OPEN`/`PRINT #`), `ON ERROR`,
-variables `STATIC` y `SUB ... STATIC`, cadenas de longitud fija (`STRING * n`), `DEF SEG`,
-`PLAY`/`SOUND` (los sonidos del cartucho ocupan su lugar), el `VIEW` gráfico (`VIEW PRINT`, la ventana de texto, sí funciona), `WINDOW`/`PAINT`/`DRAW`/`GET`/`PUT`, los arcos de CIRCLE. Consulta el final de docs/USAGE.es.md para ver las diferencias con QBasic.
+fin y está probado en v32sim (`make check`). Todavía no está: archivos
+de acceso aleatorio y binarios (los de texto en la tarjeta de memoria funcionan), `ON ERROR` y la captura
+de eventos (`ON TIMER` y similares), variables `STATIC` y `SUB ... STATIC`, cadenas de longitud fija
+(`STRING * n` es una de longitud variable, con un aviso), campos de cadena en un `TYPE`, `DEF SEG`, `DRAW`,
+`WINDOW` y el `VIEW` gráfico (`VIEW PRINT`, la ventana de texto, sí funciona). Consulta el final de docs/USAGE.es.md para ver las diferencias con QBasic.
 
 ## Estructura
 

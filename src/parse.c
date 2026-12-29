@@ -83,6 +83,26 @@ static void sync_stmt(P *p)
         adv(p);
 }
 
+/* After ON: QBasic's traps, ON ERROR GOTO and ON TIMER(n) GOSUB and the like. They are not here; without
+   this, those whose name is no keyword would be taken for the variable of an ON expression GOTO. */
+static int refuse_trap(P *p, int line)
+{
+    static const char *const events[] = {"COM", "KEY", "PEN", "PLAY", "STRIG", "TIMER", "UEVENT", NULL};
+    Token *t = tk(p);
+    const char *name = t->kind == TK_KW ? kw_names[t->kw] : t->kind == TK_ID && t->suffix == 0 ? t->text : "";
+    int i;
+    if (strcmp(name, "ERROR") == 0) {
+        error_at(line, "ON ERROR is not supported: a run-time error prints its message and ends the program");
+        return 1;
+    }
+    for (i = 0; events[i]; i++)
+        if (strcmp(name, events[i]) == 0) {
+            error_at(line, "ON %s is not supported: events are not trapped, look for them in the program's loop", name);
+            return 1;
+        }
+    return 0;
+}
+
 static int is_subname(P *p, const char *name)
 {
     int i;
@@ -1091,6 +1111,10 @@ static Stmt *statement(P *p)
                 p->cur->uses_gosub = 1;
             return s;
         case KW_ON:
+            if (refuse_trap(p, line)) {
+                sync_stmt(p);
+                return NULL;
+            }
             s = new_stmt(p, S_ONGOTO, line);
             s->a = expr(p);
             if (acceptkw(p, KW_GOSUB)) {
