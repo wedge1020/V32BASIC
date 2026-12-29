@@ -11,7 +11,7 @@
 #include <stdarg.h>
 #include <stdint.h>
 
-#define V32BASIC_VERSION "20261227-dev"
+#define V32BASIC_VERSION "20261229-dev"
 
 /* ---- util.c ------------------------------------------------------------- */
 typedef struct {
@@ -225,11 +225,13 @@ struct Stmt {
     Vec targets;            /* ON GOTO: char* */
 };
 
-/* TILEMAP name, "level.tmx" [, "layer"]: a layer of a Tiled map, read as name(row, column) */
+/* TILEMAP name, "level.tmx" [, "layer"], or "ground.vmap", width [, height]: a layer of a Tiled map, read as
+ * name(row, column) */
 typedef struct {
     char *name;             /* upper case */
     char *file, *layer;     /* as written; layer NULL: the first */
     char *path;             /* what the C's #tilemap says */
+    int vmap;               /* a .vmap: the size is in the statement, and tiles have none in pixels */
     int width, height, tile_width, tile_height;     /* read by sema */
     int line;
 } TileMap;

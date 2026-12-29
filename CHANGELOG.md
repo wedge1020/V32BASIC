@@ -2,6 +2,12 @@
 
 Newest first. The version string is `V32BASIC_VERSION` in `inc/V32BASIC.h` (`V32BASIC --version`).
 
+## 2026-12-29 (version `20261229-dev`; .vmap tile maps)
+
+- `TILEMAP name, "ground.vmap", width [, height]` takes a `.vmap`, the file `tiled2vircon` (and `MEDIAtoVIRCON map.tmx`)
+  makes of a layer. The file has no size, so the width in tiles is needed; the height is worked out, or checked. There are
+  no `name_TILE_WIDTH` and `name_TILE_HEIGHT` for such a map. The C it makes needs v32cc `20261229-dev` or later (and the CI (`tests/toolchain_refs.sh`) asks for it).
+
 ## 2026-12-27 (version `20261227-dev`)
 
 - Release check: the READMEs (English, Spanish, French) say that on Windows `cmake --install` copies the DLLs V32BASIC loads from

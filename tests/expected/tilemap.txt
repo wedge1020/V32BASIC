@@ -3,6 +3,7 @@ sum 92 walls 8 packed 92
 corner 14 empty 0  14
 twice 26  5  5
 still 13
+vmap 88 -1  14  14  15  5  3  0
 tilemap 3  7
 Subscript out of range
 Press any key to continue

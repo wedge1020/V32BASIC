@@ -128,7 +128,7 @@ procedures, with labels local to each procedure.
 | input | `INPUT ["prompt";|,] v1, v2$ ...` (`?Redo from start` on a bad entry), `LINE INPUT ["prompt";] v$` |
 | graphics | `SCREEN n`, `PSET (x, y)[, c]`, `PRESET`, `LINE [(x1, y1)]-(x2, y2)[, c][, B|BF]`, `CIRCLE (x, y), r[, c]`, `CIRCLE (x, y), r, c, start, end[, aspect]`, `PAINT`, `GET`, `PUT`, `PALETTE` (see "Reading and copying the screen") |
 | sprites | `SPRITEDEF n, texture, (x1, y1)-(x2, y2)[, (hotx, hoty)]`, `SPRITE n, (x, y)[, scalex][, scaley][, angle][, tint]` (see "Textures and sprites") |
-| maps | `TILEMAP name, "level.tmx" [, "layer"]`, then `name(row, column)` (see "Tile maps") |
+| maps | `TILEMAP name, "level.tmx" [, "layer"]` or `TILEMAP name, "ground.vmap", width [, height]`, then `name(row, column)` (see "Tile maps") |
 | text in graphics | `DRAWTEXT (x, y), text$[, scale][, tint]`: text in the console's own 10x20 font at a pixel position, over what is drawn, scaled and tinted like a sprite (see "Textures and sprites") |
 | sound | `PLAYSOUND snd[, channel][, volume][, speed][, loop]`, `STOPSOUND [channel]`, `PAUSESOUND [channel]`, `RESUMESOUND [channel]`, `SOUNDVOLUME volume[, channel]`, `SOUNDSPEED speed, channel`, `PLAY mml$`, `SOUND hz, ticks` (see "Sound and saves") |
 | synth | `SYNTHPLAY cue`, `SYNTHSFX cue`, `SYNTHSTOP [cue]`, `SYNTHNOTE voice, instrument, note[, frames][, volume]`, `SYNTHVOLUME level[, group]`, `SYNTHVOICEVOLUME voice, level` (see "Music: V32SYNTH") |
@@ -347,6 +347,24 @@ NEXT
   CSV, Base64 (plain, zlib or gzip) and XML layer data are read. A missing file or layer, a damaged
   or infinite map and a name used twice are errors; flipped or turned tiles lose their marks, with
   a warning (which v32cc repeats).
+
+A `.vmap` that `tiled2vircon` (or `MEDIAtoVIRCON map.tmx`) made of a layer can be named too, with
+the size of the map in tiles, which the file does not say:
+
+```basic
+TILEMAP ground, "maps/ground.vmap", 40       ' 40 tiles wide, the height worked out
+TILEMAP walls, "maps/walls.vmap", 40, 30     ' 40 x 30, checked
+```
+
+- Width and height are plain whole numbers. Give both: a wrong width that happens to divide the
+  number of tiles goes unnoticed and gives a skewed map.
+- It is read like a map from a `.tmx`, with `name_WIDTH` and `name_HEIGHT`, but there is no
+  `name_TILE_WIDTH` or `name_TILE_HEIGHT`: the file does not say.
+- The numbers are those of the layer, except that `tiled2vircon` writes 0 for a tile flipped
+  horizontally. A number below 0 stays as it is.
+- Released versions of the stock `tiled2vircon` (up to v26.11.05) write a broken file when the
+  map's Tile Layer Format is Base64: use CSV, or `MEDIAtoVIRCON`.
+- A `.vmap` needs v32cc `20261229-dev` or later. If you have the `.tmx`, naming it is simpler.
 
 ## Sound and saves
 

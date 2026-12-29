@@ -1,5 +1,5 @@
 '\" -*- coding: UTF-8 -*-
-.TH V32BASIC 1 "27 de diciembre de 2026" "V32BASIC 20261227-dev" "Manual de V32BASIC"
+.TH V32BASIC 1 "29 de diciembre de 2026" "V32BASIC 20261229-dev" "Manual de V32BASIC"
 .SH NOMBRE
 V32BASIC \- un BASIC al estilo de QBasic para la consola Vircon32, traducido a C
 .SH SINOPSIS
@@ -30,6 +30,9 @@ SPRITE los dibuja, escalados, reflejados, girados o teñidos (RGB y RGBA crean c
 TILEMAP nombre, "nivel.tmx" [, "capa"] pone en la ROM una capa de un mapa de Tiled, que se
 lee como nombre(fila, columna), con nombre_WIDTH, nombre_HEIGHT, nombre_TILE_WIDTH y
 nombre_TILE_HEIGHT.
+TILEMAP nombre, "suelo.vmap", ancho [, alto] hace lo mismo con un archivo que
+tiled2vircon ha hecho de una capa; el tamaño va en tiles, y no hay
+nombre_TILE_WIDTH ni nombre_TILE_HEIGHT.
 SOUNDFILE("file.wav") añade un sonido al cartucho para PLAYSOUND, STOPSOUND, PAUSESOUND,
 RESUMESOUND, SOUNDVOLUME y SOUNDSPEED en los 16 canales de la consola.
 \(aq$TONE: \(aqfile.tone\(aq añade un archivo de tonos de V32SYNTH: TONE("name") entrega sus canciones,

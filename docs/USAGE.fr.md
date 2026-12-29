@@ -135,7 +135,7 @@ chaque procédure.
 | texte | `PRINT` avec `;`, `,` (zones de 14 colonnes), `TAB(n)`, `SPC(n)` ; `PRINT USING` (ci-dessous) ; `CLS [0|1|2]` ; `VIEW PRINT [top TO bottom]` (la fenêtre de texte, voir « L'écran ») ; `LOCATE row, col` ; `COLOR fg[, bg]` |
 | saisie | `INPUT ["prompt";|,] v1, v2$ ...` (`?Redo from start` en cas de saisie incorrecte), `LINE INPUT ["prompt";] v$` |
 | graphismes | `SCREEN n`, `PSET (x, y)[, c]`, `PRESET`, `LINE [(x1, y1)]-(x2, y2)[, c][, B|BF]`, `CIRCLE (x, y), r[, c]`, `CIRCLE (x, y), r, c, start, end[, aspect]`, `PAINT`, `GET`, `PUT`, `PALETTE` (voir « Lire et copier l'écran ») |
-| cartes | `TILEMAP nom, "niveau.tmx" [, "couche"]`, puis `nom(ligne, colonne)` (voir « Cartes de tuiles ») |
+| cartes | `TILEMAP nom, "niveau.tmx" [, "couche"]` ou `TILEMAP nom, "sol.vmap", largeur [, hauteur]`, puis `nom(ligne, colonne)` (voir « Cartes de tuiles ») |
 | sprites | `SPRITEDEF n, texture, (x1, y1)-(x2, y2)[, (hotx, hoty)]`, `SPRITE n, (x, y)[, scalex][, scaley][, angle][, tint]` (voir « Textures et sprites ») |
 | texte en mode graphique | `DRAWTEXT (x, y), text$[, scale][, tint]` : du texte dans la police 10x20 propre à la console, à une position en pixels, par-dessus ce qui est dessiné, mis à l'échelle et teinté comme un sprite (voir « Textures et sprites ») |
 | son | `PLAYSOUND snd[, channel][, volume][, speed][, loop]`, `STOPSOUND [channel]`, `PAUSESOUND [channel]`, `RESUMESOUND [channel]`, `SOUNDVOLUME volume[, channel]`, `SOUNDSPEED speed, channel`, `PLAY mml$`, `SOUND hz, ticks` (voir « Son et sauvegardes ») |
@@ -371,6 +371,25 @@ NEXT
   fichier ou une couche absents, une carte abîmée ou infinie et un nom employé deux fois sont des
   erreurs ; les tuiles retournées ou pivotées perdent leurs marques, avec un avertissement (que
   v32cc répète).
+
+On peut aussi nommer un `.vmap` que `tiled2vircon` (ou `MEDIAtoVIRCON map.tmx`) a tiré d'une
+couche, avec la taille de la carte en tuiles, que le fichier ne dit pas :
+
+```basic
+TILEMAP ground, "maps/ground.vmap", 40       ' 40 tiles wide, the height worked out
+TILEMAP walls, "maps/walls.vmap", 40, 30     ' 40 x 30, checked
+```
+
+- La largeur et la hauteur sont de simples nombres entiers. Donnez les deux : une largeur fausse
+  qui divise le nombre de tuiles passe inaperçue et donne une carte de travers.
+- Elle se lit comme une carte d'un `.tmx`, avec `nom_WIDTH` et `nom_HEIGHT`, mais il n'y a pas de
+  `nom_TILE_WIDTH` ni de `nom_TILE_HEIGHT` : le fichier ne le dit pas.
+- Les nombres sont ceux de la couche, sauf que `tiled2vircon` écrit 0 pour une tuile retournée
+  horizontalement. Un nombre inférieur à 0 reste tel quel.
+- Les versions publiées du `tiled2vircon` officiel (jusqu'à v26.11.05) écrivent un fichier abîmé
+  quand le Tile Layer Format de la carte est Base64 : utilisez CSV, ou `MEDIAtoVIRCON`.
+- Un `.vmap` demande v32cc `20261229-dev` ou plus récent. Si vous avez le `.tmx`, le nommer est
+  plus simple.
 
 ## Son et sauvegardes
 

@@ -1685,7 +1685,9 @@ static void load_maps(Program *p)
             continue;
         }
         m->path = m->file[0] == '/' || drive || !g_src_dir ? xstrdup(m->file) : xprintf("%s/%s", g_src_dir, m->file);
-        if (tmx_read(m->path, m->layer, &layer, error, sizeof error)) {
+        m->vmap = vmap_named(m->file);
+        if (m->vmap ? vmap_read(m->path, m->width, m->height, &layer, error, sizeof error)
+                    : tmx_read(m->path, m->layer, &layer, error, sizeof error)) {
             error_at(m->line, "TILEMAP: %s", error);
             layer.width = layer.height = layer.tile_width = layer.tile_height = 1;  /* go on checking */
         } else {
@@ -1707,7 +1709,7 @@ static void load_maps(Program *p)
         s->ndims = 2;
         s->declared = 1;
         s->cname = xprintf("BAS_MAP%d", i);
-        for (k = 0; k < 4; k++) {
+        for (k = 0; k < (m->vmap ? 2 : 4); k++) {       /* a .vmap does not say how large a tile is */
             Sym *c = xcalloc(1, sizeof(Sym));
             Expr *v = xcalloc(1, sizeof(Expr));
             v->kind = E_INT;

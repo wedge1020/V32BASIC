@@ -1582,6 +1582,8 @@ void emit_program(Program *p, FILE *f, EmitOpts *o)
         fprintf(out, "#tilemap BAS_MAP%d %s", i, c_string(m->path, (int)strlen(m->path)));
         if (m->layer)
             fprintf(out, " %s", c_string(m->layer, (int)strlen(m->layer)));
+        if (m->vmap)
+            fprintf(out, " %d %d", m->width, m->height);
         fputc('\n', out);
     }
     for (i = 0; i < p->textures.n; i++)

@@ -6,6 +6,7 @@
 #include <string.h>
 #include <ctype.h>
 #include "V32BASIC.h"
+#include "tmx.h"
 
 typedef struct {
     Token *t;
@@ -986,7 +987,23 @@ static void tilemap(P *p, int line)
         if (acceptop(p, ',') && tk(p)->kind == TK_STR) {
             m->file = tk(p)->text;
             adv(p);
-            if (acceptop(p, ',') && tk(p)->kind == TK_STR) {
+            if (vmap_named(m->file)) {      /* its size in tiles: width [, height] */
+                int *size[2], k;
+                size[0] = &m->width;
+                size[1] = &m->height;
+                for (k = 0; acceptop(p, ','); k++) {
+                    if (k == 2 || tk(p)->kind != TK_INT || tk(p)->ival < 1 || tk(p)->ival > 0x100000)
+                        break;
+                    *size[k] = (int)tk(p)->ival;
+                    adv(p);
+                }
+                if (!at_end(p) || p->t[p->pos - 1].kind == TK_OP) {
+                    error_at(line, "TILEMAP: after a .vmap goes the size of the map in tiles, as one or two whole numbers "
+                                   "above 0: TILEMAP ground, \"ground.vmap\", 40[, 30]");
+                    sync_stmt(p);
+                    return;
+                }
+            } else if (acceptop(p, ',') && tk(p)->kind == TK_STR) {
                 m->layer = tk(p)->text;
                 adv(p);
             } else if (p->t[p->pos - 1].kind == TK_OP)

@@ -13,12 +13,12 @@ ventana de texto con desplazamiento.
 `PEEK`, `POKE`, `VARPTR` y `ASM` acceden directamente al hardware. `TEXTURE("file.png")` pone una
 imagen en el cartucho, y `SPRITEDEF` y `SPRITE` dibujan fragmentos de ella, escalados, reflejados,
 girados y teñidos, para juegos que borran y dibujan cada fotograma. `TILEMAP` lee un mapa dibujado
-en Tiled (`.tmx`) como `nombre(fila, columna)`, desde la ROM. `SOUNDFILE("file.wav")` y
+en Tiled (`.tmx`, o un `.vmap` hecho de uno) como `nombre(fila, columna)`, desde la ROM. `SOUNDFILE("file.wav")` y
 `PLAYSOUND` reproducen sonidos del cartucho en los 16 canales de la consola, `'$TONE` y `SYNTHPLAY`
 reproducen música y efectos de V32SYNTH nota a nota a partir de un pequeño archivo `.tone`, y
 `SAVEDATA` y `LOADDATA` guardan números, cadenas y arrays en la tarjeta de memoria.
 
-Versión: `20261227-dev` (un piloto: consulta "Estado" más abajo).
+Versión: `20261229-dev` (un piloto: consulta "Estado" más abajo).
 
 ```sh
 make                                     # bin/V32BASIC

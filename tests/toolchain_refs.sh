@@ -9,6 +9,6 @@ ref() {                                                 # NAME, owner/repository
     echo "$1_REF=$b"
     echo "$2: main is ${v:-unknown}, $4 is needed: $b" >&2
 }
-ref V32CC  "${V32CC_REPO:-wedge1020/v32cc}"   inc/v32cc.h   20261225
+ref V32CC  "${V32CC_REPO:-wedge1020/v32cc}"   inc/v32cc.h   20261229
 ref V32AS  "${V32AS_REPO:-wedge1020/v32as}"   inc/v32as.h   20261225
 ref V32SIM "${V32SIM_REPO:-wedge1020/v32sim}" inc/version.h 20261224

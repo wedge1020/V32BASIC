@@ -2,6 +2,8 @@
 TILEMAP ground, "maps/level.tmx"
 TILEMAP walls, "maps/level.tmx", "walls"     ' a named layer
 TILEMAP packed, "maps/level64.tmx"
+TILEMAP flat, "maps/ground.vmap", 5          ' a converted map: the width in tiles, the height worked out
+TILEMAP sized, "maps/ground.vmap", 5, 3      ' both given
 
 CONST CELLS = ground_WIDTH * ground_HEIGHT
 DIM seen(CELLS - 1) AS INTEGER
@@ -19,6 +21,15 @@ PRINT ground_WIDTH; ground_HEIGHT; ground_TILE_WIDTH; ground_TILE_HEIGHT; CELLS
 PRINT "corner"; Ground(2, 4); "empty"; GROUND%(0, 2); seen(CELLS - 1)
 Twice ground(2, 3)
 PRINT "still"; ground(2, 3)
+
+CONST FLATCELLS = flat_WIDTH * flat_HEIGHT
+FOR y = 0 TO flat_HEIGHT - 1
+    FOR x = 0 TO flat_WIDTH - 1
+        v = v + flat(y, x)
+    NEXT
+NEXT
+' -1 stays as it is, the flip mark of the last tile is dropped; a .vmap has no TILE_WIDTH: a plain variable
+PRINT "vmap"; v; flat(0, 3); flat(2, 4); sized(2, 4); FLATCELLS; sized_WIDTH; sized_HEIGHT; flat_TILE_WIDTH
 
 ' the name is not a reserved word, and a variable may share a map's name
 tilemap = 3

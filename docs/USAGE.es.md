@@ -130,7 +130,7 @@ como en QBasic. Los parámetros de array se escriben `arr()` en ambos lugares. L
 | texto | `PRINT` con `;`, `,` (zonas de 14 columnas), `TAB(n)`, `SPC(n)`; `PRINT USING` (más abajo); `CLS [0|1|2]`; `VIEW PRINT [top TO bottom]` (la ventana de texto, consulta "La pantalla"); `LOCATE row, col`; `COLOR fg[, bg]` |
 | entrada | `INPUT ["prompt";|,] v1, v2$ ...` (`?Redo from start` ante una entrada incorrecta), `LINE INPUT ["prompt";] v$` |
 | gráficos | `SCREEN n`, `PSET (x, y)[, c]`, `PRESET`, `LINE [(x1, y1)]-(x2, y2)[, c][, B|BF]`, `CIRCLE (x, y), r[, c]`, `CIRCLE (x, y), r, c, start, end[, aspect]`, `PAINT`, `GET`, `PUT`, `PALETTE` (consulta "Leer y copiar la pantalla") |
-| mapas | `TILEMAP nombre, "nivel.tmx" [, "capa"]` y luego `nombre(fila, columna)` (consulta "Mapas de tiles") |
+| mapas | `TILEMAP nombre, "nivel.tmx" [, "capa"]` o `TILEMAP nombre, "suelo.vmap", ancho [, alto]`, y luego `nombre(fila, columna)` (consulta "Mapas de tiles") |
 | sprites | `SPRITEDEF n, texture, (x1, y1)-(x2, y2)[, (hotx, hoty)]`, `SPRITE n, (x, y)[, scalex][, scaley][, angle][, tint]` (consulta "Texturas y sprites") |
 | texto en gráficos | `DRAWTEXT (x, y), text$[, scale][, tint]`: texto con la fuente propia de la consola, de 10x20, en una posición en píxeles, encima de lo dibujado, escalado y teñido como un sprite (consulta "Texturas y sprites") |
 | sonido | `PLAYSOUND snd[, channel][, volume][, speed][, loop]`, `STOPSOUND [channel]`, `PAUSESOUND [channel]`, `RESUMESOUND [channel]`, `SOUNDVOLUME volume[, channel]`, `SOUNDSPEED speed, channel`, `PLAY mml$`, `SOUND hz, ticks` (consulta "Sonido y partidas guardadas") |
@@ -356,6 +356,25 @@ NEXT
   vale). Se leen datos de capa en CSV, Base64 (sin comprimir, zlib o gzip) y XML. Un archivo o una
   capa que falten, un mapa dañado o infinito y un nombre usado dos veces son errores; los tiles
   volteados o girados pierden sus marcas, con un aviso (que v32cc repite).
+
+También se puede nombrar un `.vmap` que `tiled2vircon` (o `MEDIAtoVIRCON map.tmx`) haya hecho de
+una capa, con el tamaño del mapa en tiles, que el archivo no dice:
+
+```basic
+TILEMAP ground, "maps/ground.vmap", 40       ' 40 tiles wide, the height worked out
+TILEMAP walls, "maps/walls.vmap", 40, 30     ' 40 x 30, checked
+```
+
+- El ancho y el alto son números enteros sin más. Da los dos: un ancho equivocado que divida el
+  número de tiles pasa sin aviso y da un mapa torcido.
+- Se lee como un mapa de un `.tmx`, con `nombre_WIDTH` y `nombre_HEIGHT`, pero no hay
+  `nombre_TILE_WIDTH` ni `nombre_TILE_HEIGHT`: el archivo no lo dice.
+- Los números son los de la capa, salvo que `tiled2vircon` escribe 0 para un tile volteado en
+  horizontal. Un número menor que 0 se queda como está.
+- Las versiones publicadas del `tiled2vircon` oficial (hasta v26.11.05) escriben un archivo roto
+  cuando el Tile Layer Format del mapa es Base64: usa CSV, o `MEDIAtoVIRCON`.
+- Un `.vmap` necesita v32cc `20261229-dev` o posterior. Si tienes el `.tmx`, nombrarlo es más
+  sencillo.
 
 ## Sonido y partidas guardadas
 
