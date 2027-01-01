@@ -24,6 +24,7 @@
 #   make dist         pack what is built (run make first) into V32BASIC-<version>-<os>-<arch>.zip, laid
 #                     out for unpacking into <Program Files>/Vircon32/v32tools (DISTZIP=name, DIST_OS=,
 #                     DIST_ARCH=; needs zip)
+#   make release-build   this system's release zip, in build/dist; make release-upload puts it into the release
 #   make archive      zip the sources to ../V32BASIC-project-YYYYMMDD.zip
 #
 # The version: the V32BASIC_VERSION line of inc/V32BASIC.h is the single source. No `sed -i`
@@ -222,8 +223,24 @@ dist:
 	@if [ -z "$(DISTKEEP)" ]; then rm -rf dist; fi
 	@echo "built $(DISTZIP)"
 
+# make release-build: this system's release zip, as the release workflow makes it, tried out; into build/dist. It builds a copy of the sources, so
+# bin/ stays as it is. make release-upload: into that release on GitHub, with its checksum (needs gh). For when GitHub has no Mac, for example; on a
+# Mac, MAC_ARCH=x86_64 or arm64 is the other kind. See scripts/release-build.sh and scripts/release-upload.sh
+.PHONY: release-build release-upload keep-release
+release-build:
+	@MAKE="$(MAKE)" sh scripts/release-build.sh
+release-upload:
+	@sh scripts/release-upload.sh $(FILES)
+# for make archive: this version's release zips go beside the archive, before `make clean` deletes them
+keep-release: | $(filter release-build,$(MAKECMDGOALS))
+	@for z in build/dist/V32BASIC-$(VERSION)-*.zip; do \
+	    [ -f "$$z" ] || continue; n=$${z##*/}; \
+	    cp -p "$$z" "../$$n.part" && mv -f "../$$n.part" "../$$n" || exit 1; echo "copied ../$$n"; \
+	done
+
 # archive: a zip of the project beside it, named by the version's date (../V32BASIC-project-YYYYMMDD.zip)
-archive: clean
+archive: keep-release
+	@$(MAKE) --no-print-directory clean
 	@rm -f $(ARCHIVE)
 	@zip -qr $(ARCHIVE) . -x '.git' '.git/*' 'build/*' 'build-*/*' 'bin/*' 'dist/*' 'tests/out/*' '*.zip' '*.patch' '*.vbin' \
 	    '*.o' '*~' '.*.sw[op]' '*.DS_Store' '*.tmp'

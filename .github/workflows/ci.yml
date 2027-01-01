@@ -11,6 +11,7 @@ name: CI
 # three tools: the `toolchain` job checks them out and builds them first
 # (see TOOLCHAIN below). If those repositories are private, add a secret
 # V32_TOOLCHAIN_TOKEN (a token that can read them).
+# macOS is in ci-macos.yml: GitHub does not always have a Mac.
 on:
   push:
     branches: ['**']
@@ -132,18 +133,6 @@ jobs:
           name: V32BASIC-tests-out
           path: tests/out/
           retention-days: 3
-
-  macos:
-    name: macOS
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: make && make mancheck
-      - run: |
-          make dist DISTZIP=ci-package.zip
-          mkdir unpacked && (cd unpacked && unzip -q ../ci-package.zip)
-          sh tests/package_test.sh unpacked "$(sed -n 's/^#define[[:space:]]*V32BASIC_VERSION[[:space:]]*"\(.*\)".*/\1/p' inc/V32BASIC.h | head -n 1)"
-      - run: cmake -S . -B build-cmake && cmake --build build-cmake && ctest --test-dir build-cmake --output-on-failure
 
   windows:
     name: Windows (MSYS2 UCRT64)
